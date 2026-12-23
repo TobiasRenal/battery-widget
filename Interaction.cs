@@ -1,5 +1,4 @@
-﻿using System;
-using System.Diagnostics;
+using System;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls.Primitives;
@@ -18,19 +17,19 @@ public partial class MainWindow
     private PassControl? passControl;
     private bool passShortcut, showShortcut;
     private Pixel cursorStart;
+    private bool movedDuringDrag;
     private double gripX, gripY;
-    private readonly Stopwatch snapClock = new();
-    private Pixel snapFrom, snapTo;
+    private WidgetSlide? batterySlide;
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct Pixel
+    internal struct Pixel
     {
         public int X, Y;
         public Pixel(int x, int y) { X = x; Y = y; }
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct Bounds
+    internal struct Bounds
     {
         public int Left, Top, Right, Bottom;
         public readonly int Width => Right - Left;
@@ -62,15 +61,21 @@ public partial class MainWindow
         passShortcut = RegisterHotKey(source.Handle, PassKey, modifiers, 'P');
         if (!passShortcut) PassItem.InputGestureText = string.Empty;
         LocationChanged += (_, _) => PositionPassControl();
+        InitBatteryResize();
         PreviewMouseLeftButtonDown += BeginDrag;
         PreviewMouseLeftButtonUp += EndDrag;
         MouseMove += MoveDrag;
-        LostMouseCapture += (_, _) => { if (!IsMouseCaptured) dragging = false; };
+        LostMouseCapture += (_, _) =>
+        {
+            if (!dragging || IsMouseCaptured) return;
+            FinishBatteryDrag();
+        };
         MouseEnter += (_, _) => Highlight();
         MouseLeave += (_, _) => Highlight();
         ContextMenu.Opened += (_, _) => Highlight();
         ContextMenu.Closed += (_, _) => Highlight();
-        SizeChanged += (_, _) => FitWindow();
+        separationTimer.Tick += CheckSeparation;
+        SizeChanged += (_, _) => { FitWindow(); QueueSeparation(false); };
         StateChanged += (_, _) => { if (WindowState != WindowState.Normal) StopSnap(); };
         FitWindow();
         FadeTo(IdleOpacity(), 340);
@@ -78,6 +83,7 @@ public partial class MainWindow
 
     private void StopInteraction()
     {
+        separationTimer.Stop();
         StopSnap();
         if (source == null) return;
         if (showShortcut) UnregisterHotKey(source.Handle, ShowKey);
@@ -98,14 +104,16 @@ public partial class MainWindow
     // Use physical coordinates throughout; the cursor may cross a DPI boundary.
     private void BeginDrag(object sender, MouseButtonEventArgs e)
     {
-        if (source == null || LockItem.IsChecked || passThrough || hiding || !active) return;
+        if (resizing || source == null || LockItem.IsChecked || passThrough || hiding || !active) return;
         for (var item = e.OriginalSource as Visual; item != null; item = VisualTreeHelper.GetParent(item) as Visual)
             if (item is ScrollBar or Thumb or ButtonBase) return;
         if (!GetCursorPos(out cursorStart) || !GetWindowRect(source.Handle, out var r)) return;
         StopSnap();
         gripX = (cursorStart.X - r.Left) / Scale;
         gripY = (cursorStart.Y - r.Top) / Scale;
+        movedDuringDrag = false;
         dragging = CaptureMouse();
+        if (dragging) BeginSeparation(false);
         e.Handled = dragging;
     }
 
@@ -120,9 +128,17 @@ public partial class MainWindow
     {
         if (source == null || !WorkArea(MonitorFromPoint(cursor, 2), out var work) ||
             !GetWindowRect(source.Handle, out var r)) return;
-        rightAligned = bottomAligned = false;
         int x = cursor.X - (int)Math.Round(gripX * Scale);
         int y = cursor.Y - (int)Math.Round(gripY * Scale);
+        var next = DragPosition(cursor, work, r, x, y);
+        if (next.X == r.Left && next.Y == r.Top) return;
+        movedDuringDrag = true;
+        rightAligned = bottomAligned = false;
+        MoveTo(next.X, next.Y);
+    }
+
+    private static Pixel DragPosition(Pixel cursor, Bounds work, Bounds r, int x, int y)
+    {
         // Let a drag span adjoining screens while the pointer crosses their shared edge.
         // The drop always settles on one monitor.
         if (x < work.Left || x + r.Width > work.Right)
@@ -147,57 +163,65 @@ public partial class MainWindow
         }
         int left = Clamp(x, work.Left, work.Right - r.Width);
         int top = Clamp(y, work.Top, work.Bottom - r.Height);
-        if (left != r.Left || top != r.Top) MoveTo(left, top);
+        return new Pixel(left, top);
     }
 
     private static int Clamp(int value, int min, int max) => Math.Clamp(value, min, Math.Max(min, max));
 
-    internal static int SnapAxis(int value, int min, int max, double scale)
+    // The same monitor-relative grid is used for both widgets. Round each
+    // grid line independently so fractional DPI never accumulates drift.
+    internal static int SnapAxis(int value, int min, int max, double scale, bool grid = true)
     {
-        int margin = Math.Min((int)Math.Round(12 * scale), Math.Max(0, (max - min) / 2));
-        int threshold = (int)Math.Round(32 * scale);
-        if (value - min <= threshold && value - min <= max - value) return min + margin;
-        if (max - value <= threshold) return Math.Max(min, max - margin);
-        return Clamp(value, min, max);
+        if (max <= min) return min;
+        int margin = Math.Min((int)Math.Round(12 * scale), (max - min) / 2);
+        int start = min + margin, end = max - margin;
+        int position = Clamp(value, start, end);
+        if (!grid) return position;
+
+        double step = 96 * scale;
+        int line = (int)Math.Round((position - start) / step, MidpointRounding.AwayFromZero);
+        int candidate = start + (int)Math.Round(line * step);
+        // The far edge is also a valid target, even when the last cell is partial.
+        return end - position <= Math.Abs(candidate - position) ? end : candidate;
     }
 
     private void EndDrag(object sender, MouseButtonEventArgs e)
     {
         if (!dragging || source == null) return;
-        dragging = false;
-        ReleaseMouseCapture();
-        if (!GetCursorPos(out var cursor) || (cursor.X == cursorStart.X && cursor.Y == cursorStart.Y)) return;
-        SnapToWorkArea();
+        FinishBatteryDrag();
     }
 
-    private void SnapToWorkArea()
+    private void FinishBatteryDrag()
+    {
+        dragging = false;
+        if (IsMouseCaptured) ReleaseMouseCapture();
+        if (movedDuringDrag) SnapToWorkArea();
+        else CancelSeparation();
+    }
+
+    private void SnapToWorkArea(bool grid = true)
     {
         if (source == null || !GetWindowRect(source.Handle, out var r) || !WorkArea(MonitorFromWindow(source.Handle, 2), out var work)) return;
-        int x = SnapAxis(r.Left, work.Left, work.Right - r.Width, Scale);
-        int y = SnapAxis(r.Top, work.Top, work.Bottom - r.Height, Scale);
+        int x = SnapAxis(r.Left, work.Left, work.Right - r.Width, Scale, grid);
+        int y = SnapAxis(r.Top, work.Top, work.Bottom - r.Height, Scale, grid);
+        var target = ResolveDrop(false, new Pixel(x, y));
+        SlideBattery(target, r, work, grid);
+    }
+
+    private void SlideBattery(Pixel target, Bounds r, Bounds work, bool gridDrop = false)
+    {
+        int x = target.X, y = target.Y;
         rightAligned = x == work.Right - r.Width - (int)Math.Round(12 * Scale);
         bottomAligned = y == work.Bottom - r.Height - (int)Math.Round(12 * Scale);
-        snapFrom = new Pixel(r.Left, r.Top);
-        snapTo = new Pixel(x, y);
-        if (!SystemParameters.ClientAreaAnimation || (x == r.Left && y == r.Top)) { MoveTo(x, y); SavePlacement(userMove: true); return; }
-        snapClock.Restart();
-        CompositionTarget.Rendering += SnapFrame;
+        batterySlide ??= new WidgetSlide(p => MoveTo(p.X, p.Y), () =>
+        {
+            FitWindow();
+            SavePlacement(userMove: true);
+        });
+        batterySlide.Go(r, target, gridDrop);
     }
 
-    private void SnapFrame(object? sender, EventArgs e)
-    {
-        double t = Math.Min(1, snapClock.Elapsed.TotalMilliseconds / 220);
-        double eased = 1 - Math.Pow(1 - t, 3);
-        MoveTo((int)Math.Round(snapFrom.X + (snapTo.X - snapFrom.X) * eased),
-               (int)Math.Round(snapFrom.Y + (snapTo.Y - snapFrom.Y) * eased));
-        if (t >= 1) { StopSnap(); FitWindow(); SavePlacement(userMove: true); }
-    }
-
-    private void StopSnap()
-    {
-        CompositionTarget.Rendering -= SnapFrame;
-        snapClock.Reset();
-    }
+    private void StopSnap() => batterySlide?.Stop();
 
     private void MoveTo(int x, int y)
     {
@@ -209,7 +233,7 @@ public partial class MainWindow
 
     private void FitWindow()
     {
-        if (source == null || closed || moving || WindowState != WindowState.Normal || !IsVisible) return;
+        if (source == null || closed || moving || resizing || WindowState != WindowState.Normal || !IsVisible) return;
         if (!GetWindowRect(source.Handle, out var r) || !WorkArea(MonitorFromWindow(source.Handle, 2), out var work)) return;
         int x = Clamp(rightAligned ? work.Right - r.Width - (int)Math.Round(12 * Scale) : r.Left,
             work.Left, work.Right - r.Width);
@@ -221,6 +245,7 @@ public partial class MainWindow
     private void ToggleLock(object sender, RoutedEventArgs e)
     {
         StopSnap();
+        UpdateResizeGrip();
         SavePreferences();
     }
     private void TogglePass(object sender, RoutedEventArgs e) => SetPassThrough(PassItem.IsChecked);
@@ -323,6 +348,7 @@ public partial class MainWindow
             if (!IsVisible) Show();
             WindowState = WindowState.Normal;
             FitWindow();
+            QueueSeparation(false);
             SyncPassControl();
             PlaceOnDesktop();
             FadeTo(IdleOpacity(), 260);
@@ -336,5 +362,7 @@ public partial class MainWindow
             SyncPassControl();
             FadeTo(0, 230);
         }
+        settings = settings with { BatteryVisible = !hiding };
+        SavePreferences();
     }
 }

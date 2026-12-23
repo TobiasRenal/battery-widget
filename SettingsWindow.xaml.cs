@@ -17,6 +17,32 @@ public partial class SettingsWindow : Window
         MaxHeight = SystemParameters.WorkArea.Height;
     }
 
+    internal void SetWidgets(bool battery, bool calendar, bool canHide, CalendarLayout layout, bool weather, WeatherLayout forecast)
+    {
+        CityButton.Content = widget.City?.Name ?? "Pilih kota…";
+        ShowBattery.IsEnabled = canHide;
+        ShowBattery.IsChecked = battery;
+        ShowWeather.IsChecked = weather;
+        (forecast switch
+        {
+            WeatherLayout.Summary => WeatherSummary,
+            WeatherLayout.Sun => WeatherSun,
+            WeatherLayout.Daily => WeatherDay,
+            _ => WeatherHour
+        }).IsChecked = true;
+        ShowCalendar.IsChecked = calendar;
+        var selected = layout switch
+        {
+            CalendarLayout.Date => DateCalendar,
+            CalendarLayout.Agenda => AgendaCalendar,
+            CalendarLayout.Full => FullCalendar,
+            _ => WideCalendar
+        };
+        selected.IsChecked = true;
+    }
+
+    private void CityClick(object sender, RoutedEventArgs e) => widget.ChooseCity(sender, e);
+
     internal void Sync() => widget.SyncSettings(this);
 
     private Peripheral[] devices = [];
@@ -33,7 +59,9 @@ public partial class SettingsWindow : Window
             Resources["Card"] = light ? Brushes.White : new SolidColorBrush(Color.FromRgb(45,47,54));
             Resources["Chip"] = new SolidColorBrush(light ? Color.FromRgb(232,233,239) : Color.FromRgb(66,69,78));
         }
-        (size == 80 ? Small : size == 120 ? Large : Medium).IsChecked = true;
+        Small.IsChecked = size == 80;
+        Medium.IsChecked = size == 100;
+        Large.IsChecked = size == 120;
         (light ? Light : Dark).IsChecked = true;
         FollowWindows.IsChecked = followWindows;
         Dark.IsEnabled = Light.IsEnabled = !followWindows;

@@ -3,7 +3,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Title="Pengaturan Glance" Width="438" SizeToContent="Height"
     WindowStartupLocation="CenterScreen" ResizeMode="NoResize" ShowInTaskbar="True"
-    FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14"
+    FontFamily="{DynamicResource WidgetText}" FontSize="14"
     Background="{DynamicResource Base}" Foreground="{DynamicResource Ink}">
     <Window.Resources>
         <Style TargetType="Button">
@@ -76,6 +76,14 @@
                 <Image Source="Glance.png" RenderOptions.BitmapScalingMode="HighQuality" Width="32" Height="32" Margin="0,0,10,0" DockPanel.Dock="Left"/>
                 <TextBlock Text="Glance" FontSize="23" FontWeight="SemiBold" VerticalAlignment="Center"/>
             </DockPanel>
+            <TextBlock Text="Widget di desktop" FontWeight="SemiBold" Margin="3,0,0,7"/>
+            <Border CornerRadius="12" Background="{DynamicResource Card}" Padding="15,6" Margin="0,0,0,14">
+                <StackPanel>
+                    <CheckBox x:Name="ShowBattery" Tag="battery" Content="Baterai" Click="Toggle"/>
+                    <CheckBox x:Name="ShowWeather" Tag="weather" Content="Cuaca" Click="Toggle"/>
+                    <CheckBox x:Name="ShowCalendar" Tag="calendar" Content="Kalender dan tugas" Click="Toggle"/>
+                </StackPanel>
+            </Border>
             <Border CornerRadius="12" Background="{DynamicResource Card}" Padding="15,12">
                 <StackPanel>
                     <ScrollViewer MaxHeight="108" VerticalScrollBarVisibility="Auto">
@@ -105,12 +113,12 @@
                     <DockPanel>
                         <Border DockPanel.Dock="Right" Background="{DynamicResource Chip}" CornerRadius="8" Width="224">
                             <UniformGrid Rows="1">
-                                <RadioButton x:Name="Small" GroupName="size" Tag="0" Content="Kecil" Click="Choice"/>
-                                <RadioButton x:Name="Medium" GroupName="size" Tag="1" Content="Sedang" Click="Choice"/>
-                                <RadioButton x:Name="Large" GroupName="size" Tag="2" Content="Besar" Click="Choice"/>
+                                <RadioButton x:Name="Small" GroupName="size" Tag="0" Content="Kecil" ToolTip="Grid 2 × 2" Click="Choice"/>
+                                <RadioButton x:Name="Medium" GroupName="size" Tag="1" Content="Sedang" ToolTip="Susunan mendatar" Click="Choice"/>
+                                <RadioButton x:Name="Large" GroupName="size" Tag="2" Content="Besar" ToolTip="Daftar perangkat" Click="Choice"/>
                             </UniformGrid>
                         </Border>
-                        <TextBlock VerticalAlignment="Center" Text="Ukuran"/>
+                        <TextBlock VerticalAlignment="Center" Text="Ukuran baterai"/>
                     </DockPanel>
                     <DockPanel Margin="0,12,0,0">
                         <Border DockPanel.Dock="Right" Background="{DynamicResource Chip}" CornerRadius="8" Width="224">
@@ -121,10 +129,36 @@
                         </Border>
                         <TextBlock VerticalAlignment="Center" Text="Tema"/>
                     </DockPanel>
+                    <DockPanel Margin="0,12,0,6">
+                        <Border DockPanel.Dock="Right" Background="{DynamicResource Chip}" CornerRadius="8" Width="224">
+                            <UniformGrid Columns="2" Rows="2">
+                                <RadioButton x:Name="WideCalendar" GroupName="calendarLayout" Tag="0" Content="Lebar" Click="Choice"/>
+                                <RadioButton x:Name="DateCalendar" GroupName="calendarLayout" Tag="1" Content="Tanggal" Click="Choice"/>
+                                <RadioButton x:Name="AgendaCalendar" GroupName="calendarLayout" Tag="2" Content="Agenda" Click="Choice"/>
+                                <RadioButton x:Name="FullCalendar" GroupName="calendarLayout" Tag="3" Content="Lengkap" Click="Choice"/>
+                            </UniformGrid>
+                        </Border>
+                        <TextBlock Text="Ukuran kalender" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <DockPanel Margin="0,6">
+                        <Border DockPanel.Dock="Right" Background="{DynamicResource Chip}" CornerRadius="8" Width="224">
+                            <UniformGrid Columns="2" Rows="2">
+                                <RadioButton x:Name="WeatherSummary" GroupName="weatherLayout" Tag="1" Content="Ringkasan" Click="Choice"/>
+                                <RadioButton x:Name="WeatherSun" GroupName="weatherLayout" Tag="2" Content="Matahari" Click="Choice"/>
+                                <RadioButton x:Name="WeatherHour" GroupName="weatherLayout" Tag="0" Content="Per jam" Click="Choice"/>
+                                <RadioButton x:Name="WeatherDay" GroupName="weatherLayout" Tag="3" Content="Lima hari" Click="Choice"/>
+                            </UniformGrid>
+                        </Border>
+                        <TextBlock Text="Tampilan cuaca" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <DockPanel Margin="0,4,0,4">
+                        <Button x:Name="CityButton" DockPanel.Dock="Right" Width="224" Click="CityClick"/>
+                        <TextBlock Text="Kota cuaca" VerticalAlignment="Center"/>
+                    </DockPanel>
                     <CheckBox x:Name="FollowWindows" Tag="followWindows" Content="Ikuti tema Windows" Click="Toggle"/>
                 </StackPanel>
             </Border>
-            <TextBlock Text="Perilaku widget" FontWeight="SemiBold" Margin="3,18,0,7"/>
+            <TextBlock Text="Widget baterai dan startup" FontWeight="SemiBold" Margin="3,18,0,7"/>
             <Border CornerRadius="12" Background="{DynamicResource Card}" Padding="15,6">
                 <StackPanel>
                     <CheckBox x:Name="Lock" Tag="lock" Content="Kunci posisi" Click="Toggle"/>

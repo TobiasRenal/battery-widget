@@ -14,6 +14,7 @@ namespace BatteryWidget;
 public partial class MainWindow
 {
     private Frost? menuFrost;
+    private HwndSource? menuPopup;
     private SettingsWindow? settingsWindow;
     private ToolTip? deviceTip;
     private string lastTip = "";
@@ -29,16 +30,16 @@ public partial class MainWindow
     {
         var text = FullTip;
         if (text.Length <= 127) return text;
-        return $"Laptop   {Percentage.Text}\n{displayed.Count} perangkat · Buka Pengaturan";
+        return $"Laptop   {batteryPercent}\n{displayed.Count} perangkat · Buka Pengaturan";
     }
 
     private void UpdateTrayTip()
     {
         if (desktopStopped) return;
-        if (tipPercent != Percentage.Text || tipDetail != Detail.Text || tipDevices != displayed)
+        if (tipPercent != batteryPercent || tipDetail != batteryDetail || tipDevices != displayed)
         {
-            tipPercent = Percentage.Text;
-            tipDetail = Detail.Text;
+            tipPercent = batteryPercent;
+            tipDetail = batteryDetail;
             tipDevices = displayed;
             var laptop = $"Laptop   {tipPercent}  ·  {tipDetail}";
             FullTip = displayed.Count == 0 ? laptop : string.Join("\n",
@@ -77,21 +78,39 @@ public partial class MainWindow
 
     private void MenuOpened(object sender, RoutedEventArgs e)
     {
-        HideItem.Header = hiding || !IsVisible ? "Tampilkan widget" : "Sembunyikan widget";
-        PassItem.Header = passThrough ? "Matikan klik tembus" : "Klik tembus";
+        // A rapid reopen can happen before the previous popup finishes closing.
+        ClearMenuGlass();
+        if (!ContextMenu.IsOpen || desktopStopped) return;
+        BatteryChoice.IsChecked = !hiding && IsVisible;
+        BatteryChoice.IsEnabled = HideItem.IsEnabled;
+        WeatherChoice.IsChecked = weatherView != null;
+        WeatherLock.IsChecked = settings.WeatherLocked;
+        foreach (var entry in WeatherMenu.Items)
+            if (entry is MenuItem option && option.Tag is string tag)
+                option.IsChecked = tag == ((int)settings.WeatherLayout).ToString();
+        CalendarChoice.IsChecked = calendar != null;
+        CalendarLock.IsChecked = settings.CalendarLocked;
+        foreach (MenuItem item in LayoutMenu.Items)
+            item.IsChecked = (string)item.Tag == ((int)settings.CalendarLayout).ToString();
+        HideItem.Header = hiding || !IsVisible ? "Tampilkan baterai" : "Sembunyikan baterai";
+        PassItem.Header = passThrough ? "Matikan klik tembus" : "Klik tembus baterai";
         var menu = ContextMenu;
         WatchMenu();
         menu.UpdateLayout();
         try
         {
-            if (PresentationSource.FromVisual(menu) is HwndSource popup)
+            if (menu.IsOpen && menu.IsVisible && PresentationSource.FromVisual(menu) is HwndSource { IsDisposed: false } popup)
             {
                 var glass = new Frost();
                 menuFrost = glass;
+                menuPopup = popup;
+                popup.Disposed += MenuPopupDisposed;
+                menu.IsVisibleChanged += MenuVisibilityChanged;
                 if (glass.Attach(popup.Handle))
                 {
                     glass.Resize(menu.ActualWidth, menu.ActualHeight, 13, VisualTreeHelper.GetDpi(menu).DpiScaleX);
-                    glass.Position(true);
+                    if (menu.IsOpen && menu.IsVisible && menuFrost == glass) glass.Position(true);
+                    else if (menuFrost == glass) ClearMenuGlass();
                 }
                 else ClearMenuGlass();
             }
@@ -102,10 +121,27 @@ public partial class MainWindow
             menu.BeginAnimation(OpacityProperty, DeviceTile.Ease(.55, 1, 130));
     }
 
+    private void MenuPopupDisposed(object? sender, EventArgs e)
+    {
+        if (sender == menuPopup) ClearMenuGlass();
+    }
+
+    private void MenuVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is false) ClearMenuGlass();
+    }
+
     private void ClearMenuGlass()
     {
-        menuFrost?.Dispose();
+        var glass = menuFrost;
         menuFrost = null;
+        if (menuPopup != null)
+        {
+            menuPopup.Disposed -= MenuPopupDisposed;
+            menuPopup = null;
+            ContextMenu.IsVisibleChanged -= MenuVisibilityChanged;
+        }
+        glass?.Dispose();
     }
 
     private void MenuClosed(object sender, RoutedEventArgs e)
@@ -136,7 +172,6 @@ public partial class MainWindow
 
     private void ShowNote(string? message)
     {
-        Detail.Visibility = message == null ? Visibility.Visible : Visibility.Collapsed;
         RefreshNote.Text = message ?? "";
         RefreshNote.Visibility = message == null ? Visibility.Collapsed : Visibility.Visible;
     }
@@ -199,17 +234,23 @@ public partial class MainWindow
 
     internal void SyncSettings(SettingsWindow window)
     {
+        window.SetWidgets(!hiding && IsVisible, calendar != null, HideItem.IsEnabled, settings.CalendarLayout, weatherView != null, settings.WeatherLayout);
         window.SetValues(settings.Size, lightMode, settings.FollowWindowsTheme, LockItem.IsChecked, passThrough,
-            LoginItem.IsChecked, LoginItem.IsEnabled,
-            displayed.Prepend(new Peripheral("Laptop", "\uE7F8", previous)).ToArray(), Detail.Text, wasCharging);
+            loginEnabled, loginAvailable,
+            displayed.Prepend(new Peripheral("Laptop", "\uE7F8", previous)).ToArray(), batteryDetail, wasCharging);
     }
 
     internal void SetOption(string key, int value)
     {
         switch (key)
         {
+            case "battery": SetBattery(value == 1); break;
+            case "weather": SetWeather(value == 1); break;
+            case "weatherLayout": SetForecastLayout((WeatherLayout)value); break;
+            case "calendarLayout": SetCalendarLayout((CalendarLayout)value); break;
+            case "calendar": SetCalendar(value == 1); break;
             case "size": ChangeSize(SizeMenu.Items[value], new()); break;
-            case "theme": ChangeTheme(ThemeMenu.Items[value], new()); break;
+            case "theme": ChangeTheme(value == 1); break;
             case "followWindows": SetFollowWindows(value == 1); break;
             case "lock": LockItem.IsChecked = value == 1; ToggleLock(this, new()); break;
             case "pass": SetPassThrough(value == 1); break;

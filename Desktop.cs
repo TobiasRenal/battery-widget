@@ -104,14 +104,14 @@ public partial class MainWindow
 
     private void QueuePlacement()
     {
-        if (desktopStopped || !IsVisible) return;
+        if (desktopStopped || (!IsVisible && calendar == null && weatherView == null)) return;
         settle.Stop();
         settle.Start();
     }
 
     private void PlaceOnDesktop()
     {
-        if (desktopStopped || source == null || !IsVisible || hiding || !active) return;
+        if (desktopStopped || source == null) return;
         if (!IsWindow(desktop))
         {
             desktop = DesktopSurface();
@@ -119,8 +119,17 @@ public partial class MainWindow
         }
         // Insert immediately above Explorer's desktop. Never reparent into Explorer:
         // its restart must not destroy our layered WPF window or its blur surface.
+        var baseWindow = PlaceCalendar();
+        if (weatherView is { IsVisible: true } forecast)
+        {
+            var hwndWeather = new System.Windows.Interop.WindowInteropHelper(forecast).Handle;
+            var aboveBase = GetWindow(baseWindow, 3);
+            if (aboveBase != hwndWeather) InsertBelow(hwndWeather, aboveBase);
+            baseWindow = hwndWeather;
+        }
+        if (!IsVisible || hiding || !active) return;
         var hwnd = source.Handle;
-        var after = GetWindow(desktop, 3); // GW_HWNDPREV
+        var after = GetWindow(baseWindow, 3); // GW_HWNDPREV
         var control = passControl == null ? IntPtr.Zero : new WindowInteropHelper(passControl).Handle;
         while (after != IntPtr.Zero && (after == frost.Handle || after == control || !IsWindowVisible(after)))
             after = GetWindow(after, 3);
@@ -164,6 +173,9 @@ public partial class MainWindow
         ContextMenu.IsOpen = false;
         ClearMenuGlass();
         CloseTip();
+        weatherFit.Stop();
+        weatherView?.Close();
+        calendar?.Close();
         settingsWindow?.Close();
         shellRetry.Stop();
         settle.Stop();
@@ -245,10 +257,11 @@ public partial class MainWindow
         return IntPtr.Zero;
     }
 
-    private void ShowTrayMenu(IntPtr hwnd)
+    private void ShowTrayMenu(IntPtr hwnd, MenuOrigin origin = MenuOrigin.Tray)
     {
         CloseTip();
         if (ContextMenu.IsOpen) { ContextMenu.IsOpen = false; return; }
+        ConfigureMenu(origin);
         SetForegroundWindow(hwnd);
         ContextMenu.Placement = PlacementMode.MousePoint;
         ContextMenu.IsOpen = true;

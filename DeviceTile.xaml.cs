@@ -14,21 +14,34 @@ public partial class DeviceTile : UserControl
     internal DeviceTile()
     {
         InitializeComponent();
-        Arc.Stroke = stroke;
+        Arc.Stroke = FillBar.Background = stroke;
     }
 
-    internal void Update(Peripheral item, double width, bool single)
+
+    internal void SetLayout(int size, double width, double height, bool last)
     {
         Width = width;
-        DeviceName.FontSize = width < 100 ? 11 : 12;
-        Height = single ? 82 : 126;
-        Layout.Orientation = single ? Orientation.Horizontal : Orientation.Vertical;
-        Labels.Width = single ? 172 : width - 6;
-        Labels.Margin = single ? new Thickness(20,0,0,0) : new Thickness(0,5,0,0);
-        Reading.HorizontalAlignment = DeviceName.HorizontalAlignment =
-            single ? HorizontalAlignment.Left : HorizontalAlignment.Center;
-        if (Equals(DataContext, item)) return;
-        BatteryPalette.Update(stroke, item.Level, false, SystemParameters.ClientAreaAnimation
+        Height = height;
+        Row.Visibility = size == 120 ? Visibility.Visible : Visibility.Collapsed;
+        Rings.Visibility = size == 120 ? Visibility.Collapsed : Visibility.Visible;
+        Reading.Visibility = size == 100 ? Visibility.Visible : Visibility.Collapsed;
+        Separator.Visibility = last ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    internal void Pulse(DoubleAnimation? pulse)
+    {
+        Arc.BeginAnimation(OpacityProperty, pulse);
+        Bolt.BeginAnimation(OpacityProperty, pulse);
+        RowBolt.BeginAnimation(OpacityProperty, pulse);
+    }
+
+    private bool charging;
+    internal void Update(Peripheral item, bool onPower = false)
+    {
+        if (Equals(DataContext, item) && charging == onPower) return;
+        charging = onPower;
+        Bolt.Visibility = RowBolt.Visibility = charging ? Visibility.Visible : Visibility.Collapsed;
+        BatteryPalette.Update(stroke, item.Level, charging, SystemParameters.ClientAreaAnimation
             && item.Level.HasValue && DataContext is Peripheral { Level: not null });
         DataContext = item;
         ToolTip = item.Level.HasValue ? $"{item.Name} · {item.Value}" : $"{item.Name} · Data baterai tidak tersedia";
@@ -42,7 +55,12 @@ public partial class DeviceTile : UserControl
 
     private static readonly DependencyProperty LevelProperty = DependencyProperty.Register(
         "Level", typeof(double), typeof(DeviceTile), new PropertyMetadata(0d, (d, e) =>
-            ((DeviceTile)d).Arc.Data = RingGeometry.Create((double)e.NewValue, 29, 5)));
+            {
+            var tile = (DeviceTile)d;
+            double level = (double)e.NewValue;
+            tile.Arc.Data = RingGeometry.Create(level, 29, 5);
+            tile.FillBar.Width = 19 * level / 100;
+        }));
 
     internal static DoubleAnimation Ease(double from, double to, int ms) =>
         new(from, to, TimeSpan.FromMilliseconds(ms))
@@ -51,7 +69,7 @@ public partial class DeviceTile : UserControl
             FillBehavior = FillBehavior.Stop
         };
 
-    internal FrameworkElement[] MovingParts => new FrameworkElement[] { Gauge, Reading, DeviceName };
+    internal FrameworkElement[] MovingParts => new FrameworkElement[] { Layout };
 
     internal Task ExitAsync()
     {

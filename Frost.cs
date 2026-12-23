@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Windows.System;
@@ -109,10 +109,16 @@ internal sealed class Frost : IDisposable
     {
         if (disposed) return;
         disposed = true;
-        target?.Dispose();
-        target = null;
-        if (host != IntPtr.Zero) DestroyWindow(host);
+        // The backdrop has its own HWND and can outlive the WPF popup.
+        var window = host;
         host = IntPtr.Zero;
+        if (window != IntPtr.Zero) ShowWindow(window, 0);
+        try { target?.Dispose(); }
+        finally
+        {
+            target = null;
+            if (window != IntPtr.Zero) DestroyWindow(window);
+        }
         layer?.Dispose();
         layer = null;
         brush?.Dispose();

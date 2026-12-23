@@ -1,0 +1,75 @@
+<Window x:Class="BatteryWidget.TaskEditor"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Width="432" SizeToContent="Height" WindowStartupLocation="CenterOwner"
+    ResizeMode="NoResize" ShowInTaskbar="False" FontFamily="{DynamicResource WidgetText}" FontSize="14">
+    <StackPanel>
+        <Border Style="{DynamicResource Field}" Height="48">
+            <DockPanel>
+                <Ellipse Stroke="{DynamicResource Blue}" StrokeThickness="1.8" Width="17" Height="17" Margin="0,0,10,0"/>
+                <Grid>
+                    <TextBlock Text="Nama tugas" FontSize="16" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" x:Name="Hint"/>
+                    <TextBox x:Name="TaskName" FontSize="16" FontWeight="SemiBold" MaxLength="160" AutomationProperties.Name="Nama tugas"/>
+                </Grid>
+            </DockPanel>
+        </Border>
+        <Border Style="{DynamicResource Card}" Margin="0,14,0,0" Padding="13,1">
+            <StackPanel>
+                <DockPanel Height="48">
+                    <TextBlock Style="{DynamicResource Glyph}" Text="&#xE787;" Foreground="{DynamicResource Warning}"/>
+                    <TextBlock Text="Tanggal" VerticalAlignment="Center"/>
+                    <Button x:Name="Day" VerticalAlignment="Center" Padding="10,5" HorizontalAlignment="Right" Click="ShowDates" ToolTip="Pilih tanggal"/>
+                </DockPanel>
+                <StackPanel x:Name="Picker" Visibility="Collapsed" Margin="0,0,0,10">
+                    <DockPanel Margin="0,3,0,7">
+                        <Button DockPanel.Dock="Left" Content="‹" Style="{DynamicResource Quiet}" FontSize="19" Width="32" Click="Previous" ToolTip="Bulan sebelumnya"/>
+                        <Button DockPanel.Dock="Right" Content="›" Style="{DynamicResource Quiet}" FontSize="19" Width="32" Click="Next" ToolTip="Bulan berikutnya"/>
+                        <TextBlock x:Name="Month" FontWeight="SemiBold" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                    </DockPanel>
+                    <UniformGrid x:Name="Dates" Columns="7"/>
+                    <Button Content="Hari ini" Style="{DynamicResource Quiet}" Click="Today"/>
+                </StackPanel>
+                <Border Height="1" Background="{DynamicResource Line}"/>
+                <DockPanel Height="48">
+                    <TextBlock Style="{DynamicResource Glyph}" Text="&#xE916;"/>
+                    <TextBlock Text="Sepanjang hari" VerticalAlignment="Center"/>
+                    <CheckBox x:Name="AllDay" HorizontalAlignment="Right" Cursor="Hand"
+                        AutomationProperties.Name="Sepanjang hari" Checked="ChangeTime" Unchecked="ChangeTime">
+                        <CheckBox.Template>
+                            <ControlTemplate TargetType="CheckBox">
+                                <Border x:Name="Track" Width="39" Height="23" Background="#898991" CornerRadius="12">
+                                    <Ellipse x:Name="Knob" HorizontalAlignment="Left" Width="19" Height="19" Fill="White" Margin="2"/>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsChecked" Value="True">
+                                        <Setter TargetName="Track" Property="Background" Value="#30B859"/>
+                                        <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </CheckBox.Template>
+                    </CheckBox>
+                </DockPanel>
+                <Border Height="1" Background="{DynamicResource Line}"/>
+                <DockPanel x:Name="TimeRow" Height="48">
+                    <TextBlock Style="{DynamicResource Glyph}" Text="&#xE823;"/>
+                    <TextBlock Text="Waktu" VerticalAlignment="Center"/>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button Content="−" ToolTip="Mundur 15 menit" Style="{DynamicResource Quiet}" Width="32" FontSize="17" Click="Earlier"/>
+                        <TextBox x:Name="Clock" Width="69" Height="29" MaxLength="5" Background="{DynamicResource Chip}"
+                            TextAlignment="Center" AutomationProperties.Name="Jam dan menit" ToolTip="Format 24 jam, misalnya 17:30"/>
+                        <Button Content="+" ToolTip="Maju 15 menit" Style="{DynamicResource Quiet}" Width="32" FontSize="17" Click="Later"/>
+                    </StackPanel>
+                </DockPanel>
+            </StackPanel>
+        </Border>
+        <TextBlock x:Name="Error" Foreground="{DynamicResource Warning}" FontSize="12" Margin="2,6,0,5" TextWrapping="Wrap"/>
+        <DockPanel>
+            <Button x:Name="Delete" Style="{DynamicResource Quiet}" Content="Hapus" Click="DeleteTask" Foreground="{DynamicResource Warning}"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="Batal" IsCancel="True" Margin="0,0,8,0"/>
+                <Button Content="Simpan" Style="{DynamicResource Primary}" IsDefault="True" Click="Save"/>
+            </StackPanel>
+        </DockPanel>
+    </StackPanel>
+</Window>

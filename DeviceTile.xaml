@@ -1,24 +1,47 @@
 <UserControl x:Class="BatteryWidget.DeviceTile"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    FontFamily="Segoe UI Variable Text, Segoe UI" Foreground="{DynamicResource Ink}"
+    FontFamily="{DynamicResource WidgetText}" Foreground="{DynamicResource Ink}"
     Background="Transparent" RenderTransformOrigin="0.5,0.5">
     <UserControl.RenderTransform><ScaleTransform/></UserControl.RenderTransform>
-    <StackPanel x:Name="Layout" HorizontalAlignment="Center" VerticalAlignment="Center">
-        <Grid x:Name="Gauge" Width="58" Height="58">
-            <Ellipse x:Name="Track" Stroke="{DynamicResource TrackBrush}" StrokeThickness="5"/>
-            <Path x:Name="Arc" StrokeThickness="5"
-                  StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-            <TextBlock Text="{Binding Icon}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                       FontSize="22" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-        </Grid>
-        <StackPanel x:Name="Labels" VerticalAlignment="Center">
-            <TextBlock x:Name="Reading" Text="{Binding Value}" FontSize="19" FontWeight="SemiBold"/>
-            <TextBlock x:Name="DeviceName" Text="{Binding Name}" Foreground="{DynamicResource Muted}" FontSize="12"
-                       TextTrimming="CharacterEllipsis"/>
+
+    <Grid x:Name="Layout">
+        <StackPanel x:Name="Rings" VerticalAlignment="Center" HorizontalAlignment="Center">
+            <Viewbox x:Name="Gauge" Width="76" Height="76">
+                <Grid Width="58" Height="58">
+                    <Ellipse x:Name="Track" Stroke="{DynamicResource TrackBrush}" StrokeThickness="5"/>
+                    <Path x:Name="Arc" StrokeThickness="5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                    <TextBlock Text="{Binding Icon}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                               FontSize="23" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <Path x:Name="Bolt" Data="M7,0 L0,8 H5 L3,14 L11,5 H6 Z" Fill="{DynamicResource Ink}"
+                          HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,-3,0,0"/>
+                </Grid>
+            </Viewbox>
+            <TextBlock x:Name="Reading" FontFamily="{DynamicResource WidgetDisplay}" Text="{Binding Value}" HorizontalAlignment="Center"
+                       Margin="0,12,0,0" FontSize="19" FontWeight="Medium"/>
         </StackPanel>
-    </StackPanel>
+        <Grid x:Name="Row" Margin="4,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="44"/>
+                <ColumnDefinition/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="40"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="{Binding Icon}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                       VerticalAlignment="Center" FontSize="22"/>
+            <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                       FontSize="14" FontWeight="Medium" Margin="0,0,10,0"/>
+            <TextBlock Grid.Column="2" Text="{Binding Value}" VerticalAlignment="Center" FontSize="13"
+                       Typography.NumeralAlignment="Tabular"/>
+            <Grid Grid.Column="3" HorizontalAlignment="Right" Width="26" Height="13" VerticalAlignment="Center">
+                <Border BorderThickness="1" BorderBrush="{DynamicResource Muted}" Margin="0,0,3,0" CornerRadius="3"/>
+                <Border Background="{DynamicResource Muted}" Width="2" Height="5" HorizontalAlignment="Right" CornerRadius="1"/>
+                <Border x:Name="FillBar" Width="0" HorizontalAlignment="Left" Margin="2,2,0,2" CornerRadius="1.5"/>
+                <Path x:Name="RowBolt" Data="M7,0 L0,7 H4 L2,12 L10,4 H6 Z" Fill="{DynamicResource Ink}"
+                      HorizontalAlignment="Center" Margin="0,0,3,0" VerticalAlignment="Center"/>
+            </Grid>
+            <Border x:Name="Separator" Grid.Column="1" Grid.ColumnSpan="3" Height="1" VerticalAlignment="Bottom"
+                    Background="{DynamicResource TrackBrush}"/>
+        </Grid>
+    </Grid>
 </UserControl>
-
-
-

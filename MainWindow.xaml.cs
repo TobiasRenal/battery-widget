@@ -15,6 +15,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         SourceInitialized += (_, _) => MakePassive(new System.Windows.Interop.WindowInteropHelper(this).Handle);
+        Devices.Children.Add(laptop);
         ApplyAppearance();
         Loaded += StartMonitoring;
         Loaded += StartInteraction;
@@ -55,7 +56,7 @@ public partial class MainWindow : Window
             foreach (var row in rows)
             {
                 var tile = tiles[row.Key];
-                tile.Update(row, tile.Width, rows.Count == 1);
+                tile.Update(row);
             }
             displayed = rows;
             return;
@@ -80,39 +81,24 @@ public partial class MainWindow : Window
         }
 
         int count = rows.Count;
-        int columns = count <= 2 ? Math.Max(1, count) : count == 4 ? 2 : 3;
-        int lines = (count + columns - 1) / columns;
-        double width = (290 - (lines > 2 ? SystemParameters.VerticalScrollBarWidth : 0)) / columns;
-        double oldLaptopHeight = LaptopArea.Height;
-        LaptopArea.Height = count == 0 ? 198 : 160;
-        DeviceArea.Visibility = count == 0 ? Visibility.Collapsed : Visibility.Visible;
-        double viewport = Math.Min(2, lines) * (count == 1 ? 82 : 126);
-        double oldViewport = DeviceScroll.Height;
-        DeviceScroll.Height = viewport;
-        if (animate && count > 0 && oldViewport > viewport)
-            DeviceScroll.BeginAnimation(HeightProperty, Motion(oldViewport, viewport));
-
-        // SizeToContent keeps the transparent window matched to the animated panel.
-        double targetHeight = LaptopArea.Height + 2 + (count == 0 ? 0 : viewport + 13);
-        double fromHeight = Panel.Height;
-        Panel.Height = targetHeight;
+        DeviceScroll.ScrollToLeftEnd();
+        DeviceScroll.ScrollToTop();
         for (int i = 0; i < count; i++)
         {
             var row = rows[i];
             bool added = !tiles.TryGetValue(row.Key, out var tile);
             if (tile == null) tiles[row.Key] = tile = new DeviceTile();
-            tile.Update(row, width, count == 1);
-            if (Devices.Children.IndexOf(tile) != i)
+            tile.Update(row);
+            if (Devices.Children.IndexOf(tile) != i + 1)
             {
                 if (!added) Devices.Children.Remove(tile);
-                Devices.Children.Insert(i, tile);
+                Devices.Children.Insert(i + 1, tile);
             }
             if (added) tile.Enter();
         }
         displayed = rows;
+        LayoutBattery();
         if (!animate) return;
-        if (fromHeight != targetHeight)
-            Panel.BeginAnimation(HeightProperty, Motion(fromHeight, targetHeight));
 
         // Measure the new arrangement once, then animate offsets back to zero.
         Panel.UpdateLayout();
@@ -122,7 +108,7 @@ public partial class MainWindow : Window
             var delta = old - part.TranslatePoint(new Point(), Panel);
             Slide(part, delta.X, delta.Y);
         }
-        Slide(LaptopArea, 0, (oldLaptopHeight - LaptopArea.Height) / 2);
+
     }
 
     private readonly Frost frost = new();
@@ -155,7 +141,7 @@ public partial class MainWindow : Window
         try
         {
             frost.Resize(Panel.ActualWidth, Panel.ActualHeight, Panel.CornerRadius.TopLeft,
-                VisualTreeHelper.GetDpi(this).DpiScaleX * WidgetScale);
+                VisualTreeHelper.GetDpi(this).DpiScaleX);
         }
         catch (Exception e) { DisableGlass(e); }
     }
@@ -210,7 +196,7 @@ public partial class MainWindow : Window
         var flow = available && power.Percent < 100 && (charging || power.AC == 0 && power.Seconds <= 0)
             ? BatteryEstimate.ReadFlow() : default;
         var detail = estimate.Describe(percent, charging, power.AC, power.Seconds, flow, Environment.TickCount64);
-        if (Detail.Text != detail) Detail.Text = detail;
+        batteryDetail = detail;
         // Keep the estimate fresh even when the charge percentage stays constant.
         int seconds = (registrations.Count == 2, available, charging, power.AC) switch
         {
@@ -228,46 +214,21 @@ public partial class MainWindow : Window
         UpdateTrayTip();
     }
 
-    private static readonly DependencyProperty ProgressProperty = DependencyProperty.Register(
-        "Progress", typeof(double), typeof(MainWindow),
-        new PropertyMetadata(0d, (window, e) => ((MainWindow)window).DrawRing((double)e.NewValue)));
 
+    private readonly DeviceTile laptop = new();
+    private string batteryPercent = "", batteryDetail = "";
     private int? previous;
-    private readonly SolidColorBrush stroke = new();
-
     private bool wasCharging;
 
     private void ShowBattery(int? percent, bool charging)
     {
-        if (previous == percent && wasCharging == charging && Percentage.Text.Length > 0) return;
-        bool animate = SystemParameters.ClientAreaAnimation && percent.HasValue;
-        if (wasCharging != charging)
-        {
-            wasCharging = charging;
-            Bolt.Visibility = charging ? Visibility.Visible : Visibility.Collapsed;
-        }
-        Pulse(charging);
-        Percentage.Text = percent.HasValue ? $"{percent}%" : "—";
-        Ring.Stroke = stroke;
-        BatteryPalette.Update(stroke, percent, charging, animate && previous.HasValue);
-
-        double from = (double)GetValue(ProgressProperty);
-        double target = percent ?? 0;
-        SetValue(ProgressProperty, target);
-        if (animate && from != target)
-        {
-            var duration = TimeSpan.FromMilliseconds(previous.HasValue ? 420 : 750);
-            BeginAnimation(ProgressProperty, new DoubleAnimation(from, target, duration)
-            {
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
-                FillBehavior = FillBehavior.Stop
-            });
-        }
-        else
-            BeginAnimation(ProgressProperty, null);
+        var item = new Peripheral("Laptop", "\uE7F8", percent);
+        laptop.Update(item, charging);
+        laptop.ToolTip = $"Laptop · {item.Value}\n{batteryDetail}";
+        if (previous == percent && wasCharging == charging && batteryPercent.Length > 0) return;
         previous = percent;
+        wasCharging = charging;
+        batteryPercent = item.Value;
+        Pulse(charging);
     }
-
-    private void DrawRing(double percent) =>
-        Ring.Data = RingGeometry.Create(percent, 58, Ring.StrokeThickness);
 }

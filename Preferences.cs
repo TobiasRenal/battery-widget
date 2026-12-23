@@ -11,7 +11,7 @@ public partial class MainWindow
 {
     private WidgetSettings settings = WidgetSettings.Read(WidgetSettings.FilePath);
     private bool restoring = true, rightAligned, glassReady, usingFallback;
-    private double WidgetScale => settings.Size / 100d;
+
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     private struct DisplayInfo
@@ -46,12 +46,13 @@ public partial class MainWindow
     {
         Loaded -= RestoreSettings;
         LockItem.IsChecked = settings.Locked;
-        try { LoginItem.IsChecked = LoginStartup.Enabled(); }
-        catch (Exception e) { LoginItem.IsEnabled = false; WidgetLog.Error("login status", e); }
+        try { loginEnabled = LoginStartup.Enabled(); }
+        catch (Exception e) { loginAvailable = false; WidgetLog.Error("login status", e); }
         RestorePlacement();
         if (settings.ClickThrough) SetPassThrough(true);
         restoring = false;
         if (settings.Monitor == null) SavePlacement();
+        Dispatcher.InvokeAsync(RestoreWidgets);
     }
 
     private void RestorePlacement()
@@ -78,7 +79,7 @@ public partial class MainWindow
 
     private void SavePlacement(bool userMove = false)
     {
-        if (restoring || source == null || WindowState != WindowState.Normal || (usingFallback && !userMove)) return;
+        if (dragOrigin.HasValue || restoring || source == null || WindowState != WindowState.Normal || (usingFallback && !userMove)) return;
         if (!GetWindowRect(source.Handle, out var r)) return;
         var info = new DisplayInfo { Size = Marshal.SizeOf<DisplayInfo>() };
         if (!GetDisplay(MonitorFromWindow(source.Handle, 2), ref info)) return;
@@ -132,9 +133,6 @@ public partial class MainWindow
         if (light != lightMode) ApplyTheme(light);
     }
 
-    private void ToggleWindowsTheme(object sender, RoutedEventArgs args) =>
-        SetFollowWindows(WindowsThemeItem.IsChecked);
-
     private void SetFollowWindows(bool enabled)
     {
         settings = settings with { FollowWindowsTheme = enabled };
@@ -145,16 +143,10 @@ public partial class MainWindow
     private void ApplyTheme(bool light)
     {
         lightMode = light;
+        calendar?.ApplyTheme(light);
         Resources["Ink"] = lightMode ? Brushes.Black : Brushes.White;
         Resources["Muted"] = new SolidColorBrush(lightMode ? Color.FromRgb(51, 57, 68) : Color.FromArgb(230, 255, 255, 255));
         Resources["TrackBrush"] = new SolidColorBrush(lightMode ? Color.FromArgb(45, 0, 0, 0) : Color.FromArgb(56, 255, 255, 255));
-        foreach (MenuItem option in ThemeMenu.Items)
-        {
-            if (option == WindowsThemeItem) continue;
-            option.IsEnabled = !settings.FollowWindowsTheme;
-            option.IsChecked = option.IsEnabled && (string)option.Tag == (lightMode ? "Light" : "Dark");
-        }
-        WindowsThemeItem.IsChecked = settings.FollowWindowsTheme;
         UpdateMenuTheme();
         ApplyTint();
         settingsWindow?.Sync();
@@ -162,9 +154,7 @@ public partial class MainWindow
 
     private void ApplyAppearance()
     {
-        Width = 320 * WidgetScale;
-        Panel.LayoutTransform = new ScaleTransform(WidgetScale, WidgetScale);
-        foreach (MenuItem option in SizeMenu.Items) option.IsChecked = (string)option.Tag == settings.Size.ToString();
+        ApplyBatterySize();
         ApplyTheme(ResolveTheme());
         UpdateLayout();
         UpdateGlass();
@@ -186,28 +176,28 @@ public partial class MainWindow
         SavePreferences();
     }
 
-    private void ChangeTheme(object sender, RoutedEventArgs args)
+    private void ChangeTheme(bool light)
     {
         if (settings.FollowWindowsTheme) return;
-        settings = settings with { Light = (string)((MenuItem)sender).Tag == "Light" };
+        settings = settings with { Light = light };
         ApplyTheme(settings.Light);
         SavePreferences();
     }
 
-    private void ChangeLogin(object sender, RoutedEventArgs args) => SetLogin(LoginItem.IsChecked);
+    private bool loginEnabled, loginAvailable = true;
 
     private bool SetLogin(bool enabled)
     {
         try
         {
             LoginStartup.Set(enabled);
-            LoginItem.IsChecked = enabled;
+            loginEnabled = enabled;
             settingsWindow?.Sync();
             return true;
         }
         catch (Exception e)
         {
-            LoginItem.IsChecked = !enabled;
+            loginEnabled = !enabled;
             WidgetLog.Error("login setting", e);
             MessageBox.Show("Windows tidak dapat mengubah pengaturan startup. " + e.Message, "Glance");
             return false;
@@ -219,7 +209,7 @@ public partial class MainWindow
         if (MessageBox.Show("Kembalikan ukuran, tema, posisi, dan preferensi awal serta matikan startup otomatis?",
             "Reset Glance", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No)
             != MessageBoxResult.Yes) return;
-        if (LoginItem.IsChecked && !SetLogin(false)) return;
+        if (loginEnabled && !SetLogin(false)) return;
         RestoreDefaults();
     }
 
@@ -233,6 +223,7 @@ public partial class MainWindow
         ApplyAppearance();
         RestorePlacement();
         restoring = false;
+        RestoreWidgets();
         SavePlacement();
     }
 }

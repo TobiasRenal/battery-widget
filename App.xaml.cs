@@ -1,4 +1,4 @@
-﻿using System.Threading;
+using System.Threading;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -30,6 +30,8 @@ public partial class App : Application
         base.OnStartup(e);
         MainWindow = new MainWindow();
         MainWindow.Show();
+        if (System.Array.IndexOf(e.Args, "--add-calendar") >= 0)
+            Dispatcher.InvokeAsync(() => ((MainWindow)MainWindow).SetCalendar(true));
     }
 }
 

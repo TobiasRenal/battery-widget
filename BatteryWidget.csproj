@@ -12,6 +12,8 @@
     <TieredCompilation>false</TieredCompilation>
   </PropertyGroup>
   <ItemGroup>
+    <Resource Include="Fonts\Inter-*.otf" />
+    <Content Include="Fonts\LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
     <Resource Include="GlanceTray.png" />
     <Resource Include="Glance.png" />
     <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="9" />

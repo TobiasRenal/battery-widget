@@ -300,7 +300,6 @@ public partial class MainWindow
                 EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
             } : null;
         if (pulse != null) Timeline.SetDesiredFrameRate(pulse, 60);
-        Ring.BeginAnimation(OpacityProperty, pulse);
-        Bolt.BeginAnimation(OpacityProperty, pulse);
+        laptop.Pulse(pulse);
     }
 }
