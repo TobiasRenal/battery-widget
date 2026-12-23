@@ -21,9 +21,9 @@ public partial class MainWindow
     private bool refreshing;
     private int refreshSequence;
 
-    private string FullTip => string.Join("\n",
-        new[] { $"Laptop   {Percentage.Text}  ·  {Detail.Text}" }
-        .Concat(displayed.Select(d => $"{d.Name}   {d.Value}")));
+    private string FullTip { get; set; } = "";
+    private string? tipPercent, tipDetail;
+    private System.Collections.Generic.IReadOnlyList<Peripheral>? tipDevices;
 
     private string NativeTip()
     {
@@ -34,12 +34,22 @@ public partial class MainWindow
 
     private void UpdateTrayTip()
     {
-        if (!trayReady || desktopStopped || lastTip == FullTip) return;
+        if (desktopStopped) return;
+        if (tipPercent != Percentage.Text || tipDetail != Detail.Text || tipDevices != displayed)
+        {
+            tipPercent = Percentage.Text;
+            tipDetail = Detail.Text;
+            tipDevices = displayed;
+            var laptop = $"Laptop   {tipPercent}  ·  {tipDetail}";
+            FullTip = displayed.Count == 0 ? laptop : string.Join("\n",
+                displayed.Select(d => $"{d.Name}   {d.Value}").Prepend(laptop));
+            if (deviceTip != null) deviceTip.Content = FullTip;
+            settingsWindow?.Sync();
+        }
+        if (!trayReady || lastTip == FullTip) return;
         var data = TrayData();
         if (Shell_NotifyIconW(1, ref data)) lastTip = FullTip;
         else { trayReady = false; shellRetry.Start(); }
-        if (deviceTip != null) deviceTip.Content = FullTip;
-        settingsWindow?.Sync();
     }
 
     private void ShowFullTip()
@@ -165,7 +175,12 @@ public partial class MainWindow
                 RefreshItem.Header = manual && success ? $"Diperbarui {DateTime.Now:HH:mm:ss}" : "Perbarui baterai";
                 RefreshItem.IsEnabled = true;
                 settingsWindow?.SetStatus(success ? $"Diperbarui {DateTime.Now:HH:mm:ss}" : "Bluetooth belum diperbarui", true);
-                if (active) ScheduleScan(success ? 30000 : 8000);
+                if (active)
+                {
+                    int delay = pending ? 180 : success ? NormalScanDelay : 8000;
+                    pending = false;
+                    ScheduleScan(delay);
+                }
                 if (manual)
                 {
                     ShowNote(success ? "Data diperbarui" : "Bluetooth gagal");

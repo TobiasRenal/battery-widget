@@ -5,8 +5,6 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
-using System.Linq;
-using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 namespace BatteryWidget;
@@ -213,13 +211,10 @@ public partial class MainWindow
 
     private static IntPtr CreateGlanceIcon()
     {
-        using var source = Application.GetResourceStream(new Uri("Glance.ico", UriKind.Relative)).Stream;
-        var frames = new IconBitmapDecoder(source, BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames;
-        var encoder = new PngBitmapEncoder();
-        encoder.Frames.Add(frames.First(frame => frame.PixelWidth == 32));
-        using var stream = new MemoryStream();
-        encoder.Save(stream);
-        var bytes = stream.ToArray();
+        // Use the 32px PNG from Glance.ico without decoding all ten frames at startup.
+        using var source = Application.GetResourceStream(new Uri("GlanceTray.png", UriKind.Relative)).Stream;
+        var bytes = new byte[checked((int)source.Length)];
+        source.ReadExactly(bytes);
         return CreateIconFromResourceEx(bytes, (uint)bytes.Length, true, 0x30000, 32, 32, 0);
     }
 

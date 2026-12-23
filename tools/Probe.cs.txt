@@ -1,0 +1,66 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Threading.Tasks;
+namespace BatteryWidget;
+public partial class MainWindow
+{
+    private int powerReads, scans;
+    internal async void Probe(int seconds, int cycles)
+    {
+        string file = Path.Combine(AppContext.BaseDirectory, "metrics.csv");
+        using var p = Process.GetCurrentProcess();
+        File.WriteAllText(file,"stage,ms,cpuMs,workingKiB,privateKiB,heapKiB,handles,powerReads,scans,devices\n");
+        var clock = Stopwatch.StartNew();
+        void Sample(string stage)
+        {
+            p.Refresh();
+            File.AppendAllText(file,$"{stage},{clock.ElapsedMilliseconds},{(long)p.TotalProcessorTime.TotalMilliseconds},{p.WorkingSet64/1024},{p.PrivateMemorySize64/1024},{GC.GetTotalMemory(false)/1024},{p.HandleCount},{powerReads},{scans},{displayed.Count}\n");
+        }
+        try
+        {
+            await Task.Delay(6000);
+            Sample("idle");
+            for(int left=seconds;left>0;left-=10)
+            {
+                await Task.Delay(Math.Min(10,left)*1000);
+                Sample("idle");
+            }
+            if(cycles == 0) { Sample("done"); return; }
+            bluetoothTimer.Stop();
+            StopWatchers();
+            while(busy) await Task.Delay(100);
+            bluetoothTimer.Stop();
+            var removed = new System.Collections.Generic.List<WeakReference>();
+            for(int i=1;i<=cycles;i++)
+            {
+                await DisplayDevices(new[]{new Peripheral("Buds","\uE7F6",19),new Peripheral("Mouse","\uE962",80)});
+                removed.Add(new WeakReference(tiles["Buds"]));
+                await Task.Delay(310);
+                await DisplayDevices(Array.Empty<Peripheral>());
+                await Task.Delay(410);
+                if(tiles.Count!=0 || displayed.Count!=0) throw new Exception("Stale devices");
+                if(i%10==0)
+                {
+                    GC.Collect();
+                    GC.WaitForPendingFinalizers();
+                    GC.Collect();
+                    Sample("cycle"+i);
+                }
+            }
+            if (removed.Count >= 10 && removed[0].IsAlive)
+                throw new Exception("First removed tile is still reachable");
+            Hide();
+            await Task.Delay(700);
+            if (active || timer.IsEnabled || bluetoothTimer.IsEnabled || watchers.Count != 0)
+                throw new Exception("Hidden monitoring still active");
+            Show();
+            await Task.Delay(1800);
+            if (!active || !timer.IsEnabled || !trayReady || trayIcon == IntPtr.Zero)
+                throw new Exception("Resume or tray failed");
+            Sample("done");
+        }
+        catch(Exception error){File.AppendAllText(file,error.ToString());}
+        finally { Close(); }
+    }
+}

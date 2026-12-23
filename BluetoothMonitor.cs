@@ -18,6 +18,7 @@ internal record Peripheral(string Name, string Icon, int? Level)
 
 internal sealed class BluetoothMonitor
 {
+    internal const string IsConnected = "System.Devices.Aep.IsConnected";
     private const string Container = "System.Devices.ContainerId";
     private const string EndpointContainer = "System.Devices.Aep.ContainerId";
     private const string Categories = "System.Devices.CategoryIds";
@@ -32,14 +33,14 @@ internal sealed class BluetoothMonitor
     }
 
     private static async Task<DeviceInformationCollection> Connected(string selector, CancellationToken token) =>
-        await DeviceInformation.FindAllAsync(selector, new[] { EndpointContainer, Appearance },
+        await DeviceInformation.FindAllAsync(selector, new[] { EndpointContainer, Appearance, IsConnected },
             DeviceInformationKind.AssociationEndpoint).AsTask(token);
 
     public async Task<List<Peripheral>> ReadAsync(CancellationToken token)
     {
         var le = await Connected(BluetoothLEDevice.GetDeviceSelectorFromConnectionStatus(BluetoothConnectionStatus.Connected), token);
         var classic = await Connected(BluetoothDevice.GetDeviceSelectorFromConnectionStatus(BluetoothConnectionStatus.Connected), token);
-        var endpoints = le.Concat(classic).GroupBy(d =>
+        var endpoints = le.Concat(classic).Where(d => Get(d, IsConnected) is not false).GroupBy(d =>
             Get(d, EndpointContainer) is Guid id && id != Guid.Empty ? id.ToString() : d.Id).ToList();
         foreach (var key in cache.Keys.Except(endpoints.Select(g => g.Key)).ToArray())
             cache.Remove(key);
@@ -50,8 +51,11 @@ internal sealed class BluetoothMonitor
         var clauses = endpoints.Where(g => Guid.TryParse(g.Key, out _))
             .Select(g => $"{Container}:=\"{{{g.Key}}}\"");
         string filter = string.Join(" OR ", clauses);
-        var devices = await DeviceInformation.FindAllAsync(filter, new[] { Container, Categories, Battery },
-            DeviceInformationKind.Device).AsTask(token);
+        // An empty selector enumerates every PnP node, even though none can match.
+        IEnumerable<DeviceInformation> devices = filter.Length == 0
+            ? Array.Empty<DeviceInformation>()
+            : await DeviceInformation.FindAllAsync(filter, new[] { Container, Categories, Battery },
+                DeviceInformationKind.Device).AsTask(token);
         var nodes = devices.ToLookup(d => Get(d, Container)?.ToString());
         foreach (var group in endpoints)
         {

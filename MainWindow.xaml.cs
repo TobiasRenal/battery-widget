@@ -211,8 +211,19 @@ public partial class MainWindow : Window
             ? BatteryEstimate.ReadFlow() : default;
         var detail = estimate.Describe(percent, charging, power.AC, power.Seconds, flow, Environment.TickCount64);
         if (Detail.Text != detail) Detail.Text = detail;
-        timer.Interval = TimeSpan.FromSeconds(!available ? 8 : charging ? 15 : power.AC == 1 ? 45 : 25);
-        if (active) timer.Start();
+        // Keep the estimate fresh even when the charge percentage stays constant.
+        int seconds = (registrations.Count == 2, available, charging, power.AC) switch
+        {
+            (true, false, _, _) or (true, _, false, 1) => 60,
+            (true, _, true, _) => 30,
+            (true, _, _, _) => 45,
+            (false, false, _, _) => 8,
+            (false, _, true, _) => 15,
+            (false, _, _, 1) => 45,
+            _ => 25
+        };
+        timer.Interval = TimeSpan.FromSeconds(seconds);
+        if (active && !timer.IsEnabled) timer.Start();
         ShowBattery(percent, charging);
         UpdateTrayTip();
     }

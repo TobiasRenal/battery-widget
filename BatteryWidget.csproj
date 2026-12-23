@@ -12,7 +12,7 @@
     <TieredCompilation>false</TieredCompilation>
   </PropertyGroup>
   <ItemGroup>
-    <Resource Include="Glance.ico" />
+    <Resource Include="GlanceTray.png" />
     <Resource Include="Glance.png" />
     <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="9" />
   </ItemGroup>

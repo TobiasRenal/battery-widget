@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -38,7 +38,8 @@ public partial class MainWindow
 {
     private readonly DispatcherTimer timer = new();
     private readonly DispatcherTimer bluetoothTimer = new();
-    private readonly DispatcherTimer powerFollowUp = new() { Interval = TimeSpan.FromMilliseconds(450) };
+    private bool verifyConnection;
+    private readonly DispatcherTimer powerDebounce = new() { Interval = TimeSpan.FromMilliseconds(450) };
     private readonly List<DeviceWatcher> watchers = new();
     private readonly List<IntPtr> registrations = new();
     private HwndSource? source;
@@ -72,7 +73,7 @@ public partial class MainWindow
             else WidgetLog.Error("power subscription", new System.ComponentModel.Win32Exception());
         }
         timer.Tick += (_, _) => RefreshBattery();
-        powerFollowUp.Tick += (_, _) => { powerFollowUp.Stop(); RefreshBattery(); };
+        powerDebounce.Tick += (_, _) => { powerDebounce.Stop(); RefreshBattery(); };
         bluetoothTimer.Tick += async (_, _) => await RefreshDevices();
         StateChanged += (_, _) => UpdateActivity();
         IsVisibleChanged += (_, _) => UpdateActivity();
@@ -105,9 +106,9 @@ public partial class MainWindow
                     case 10: case 0x8013:
                         if (active)
                         {
-                            RefreshBattery();
-                            powerFollowUp.Stop();
-                            powerFollowUp.Start();
+                            // Coalesce bursts of AC and percentage notifications.
+                            powerDebounce.Stop();
+                            powerDebounce.Start();
                         }
                         break;
                 }
@@ -139,7 +140,7 @@ public partial class MainWindow
         if (!active)
         {
             timer.Stop();
-            powerFollowUp.Stop();
+            powerDebounce.Stop();
             bluetoothTimer.Stop();
             scan?.Cancel();
             StopWatchers();
@@ -179,7 +180,7 @@ public partial class MainWindow
                 BluetoothLEDevice.GetDeviceSelectorFromConnectionStatus(BluetoothConnectionStatus.Connected),
                 BluetoothDevice.GetDeviceSelectorFromConnectionStatus(BluetoothConnectionStatus.Connected) })
             {
-                var watcher = DeviceInformation.CreateWatcher(filter, Array.Empty<string>(),
+                var watcher = DeviceInformation.CreateWatcher(filter, new[] { BluetoothMonitor.IsConnected },
                     DeviceInformationKind.AssociationEndpoint);
                 watchers.Add(watcher);
                 watcher.Added += OnAdded;
@@ -211,14 +212,26 @@ public partial class MainWindow
     }
 
     private void OnAdded(DeviceWatcher sender, DeviceInformation info) => Changed(sender);
-    private void OnRemoved(DeviceWatcher sender, DeviceInformationUpdate info) => Changed(sender);
+    private void OnRemoved(DeviceWatcher sender, DeviceInformationUpdate info) => Changed(sender, true);
     private void OnUpdated(DeviceWatcher sender, DeviceInformationUpdate info)
     {
-        if (info.Properties.ContainsKey("System.ItemNameDisplay")) Changed(sender);
+        if (info.Properties.ContainsKey(BluetoothMonitor.IsConnected)) Changed(sender, true);
+        else if (info.Properties.ContainsKey("System.ItemNameDisplay")) Changed(sender);
     }
-    private void Changed(DeviceWatcher sender) => Dispatcher.InvokeAsync(() =>
+    private void Changed(DeviceWatcher sender, bool connectionChanged = false) => Dispatcher.InvokeAsync(() =>
     {
-        if (active && watchers.Contains(sender)) ScheduleScan(180);
+        if (!active || !watchers.Contains(sender)) return;
+        if (connectionChanged)
+        {
+            // Windows can report a removal before both Classic and LE queries settle.
+            verifyConnection = true;
+            if (!refreshing)
+            {
+                bluetooth = new BluetoothMonitor();
+                scan?.Cancel();
+            }
+        }
+        ScheduleScan(180);
     });
     private void OnStopped(DeviceWatcher sender, object args) => Dispatcher.InvokeAsync(() =>
     {
@@ -227,10 +240,13 @@ public partial class MainWindow
         ScheduleScan(3000);
     });
 
+    // Watchers handle connects immediately. Keep a slower fallback for missed events.
+    private int NormalScanDelay => displayed.Count == 0 ? 180000 : 30000;
+
     private void ScheduleScan(int milliseconds)
     {
         if (!active) return;
-        if (busy) { pending = true; return; }
+        if (busy || refreshing) { pending = true; return; }
         bluetoothTimer.Stop();
         bluetoothTimer.Interval = TimeSpan.FromMilliseconds(milliseconds);
         bluetoothTimer.Start();
@@ -241,6 +257,8 @@ public partial class MainWindow
         bluetoothTimer.Stop();
         if (!active || busy || refreshing) return;
         busy = true;
+        bool verify = verifyConnection;
+        verifyConnection = false;
         StartWatchers();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(6));
         scan = timeout;
@@ -265,8 +283,8 @@ public partial class MainWindow
         {
             busy = false;
             scan = null;
-            int delay = pending ? 180 : failures > 0 || watchers.Count == 0 ? 8000 :
-                displayed.Count == 0 ? 90000 : 30000;
+            int delay = pending ? 180 : verify ? 1500 : failures > 0 || watchers.Count == 0 ? 8000 :
+                NormalScanDelay;
             pending = false;
             ScheduleScan(delay);
         }
