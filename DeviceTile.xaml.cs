@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -9,7 +9,13 @@ namespace BatteryWidget;
 
 public partial class DeviceTile : UserControl
 {
-    internal DeviceTile() => InitializeComponent();
+    private readonly SolidColorBrush stroke = new();
+
+    internal DeviceTile()
+    {
+        InitializeComponent();
+        Arc.Stroke = stroke;
+    }
 
     internal void Update(Peripheral item, double width, bool single)
     {
@@ -22,6 +28,8 @@ public partial class DeviceTile : UserControl
         Reading.HorizontalAlignment = DeviceName.HorizontalAlignment =
             single ? HorizontalAlignment.Left : HorizontalAlignment.Center;
         if (Equals(DataContext, item)) return;
+        BatteryPalette.Update(stroke, item.Level, false, SystemParameters.ClientAreaAnimation
+            && item.Level.HasValue && DataContext is Peripheral { Level: not null });
         DataContext = item;
         ToolTip = item.Level.HasValue ? $"{item.Name} · {item.Value}" : $"{item.Name} · Data baterai tidak tersedia";
         Track.StrokeDashArray = item.Level.HasValue ? null : new DoubleCollection { 1.5, 1.5 };

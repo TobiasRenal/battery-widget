@@ -331,13 +331,10 @@ public partial class MainWindow
         {
             StopSnap();
             if (IsMouseCaptured) ReleaseMouseCapture();
+            ContextMenu.IsOpen = false;
             hiding = true;
             SyncPassControl();
             FadeTo(0, 230);
         }
     }
 }
-
-
-
-

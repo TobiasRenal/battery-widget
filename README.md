@@ -1,4 +1,4 @@
-# Battery Widget
+# Glance
 
 A Windows desktop widget built with C# and WPF. It shows laptop charge, estimated battery time, and battery levels for connected Bluetooth devices.
 
@@ -15,9 +15,11 @@ Only one instance runs per Windows session. If a copy is already running, exit i
 ## Controls
 
 - Drag to move the widget. Release near an edge or corner to snap into place.
-- Right-click to change the theme, size, position lock, click-through mode, or launch-at-login preference.
+- Right-click the widget or its tray icon for the same quick controls. Choose **Pengaturan…** to open settings or **Perbarui baterai** to refresh laptop and Bluetooth readings immediately.
+- Hover over the Glance tray icon for battery levels. Left-click to hide or show the widget.
+- Enable **Tema → Ikuti tema Windows** to follow the Windows app color mode. Switching it off restores your last manual theme.
 - Press **Ctrl + Alt + Shift + B** to toggle visibility or **Ctrl + Alt + Shift + P** to toggle click-through when the shortcuts are available.
-- Click **Matikan klik tembus** to restore mouse interaction. Right-click the green battery icon in the Windows notification area and select **Keluar dari Battery Widget** to quit.
+- Click **Matikan klik tembus** to restore mouse interaction. Right-click the blue Glance icon in the Windows notification area and select **Keluar dari Glance** to quit.
 
 Settings are stored in `%LOCALAPPDATA%\BatteryWidget\settings.json`. Launch at login is optional and uses the current executable path.
 

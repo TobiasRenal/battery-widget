@@ -1,11 +1,11 @@
-﻿using System;
+using System;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
-using System.Windows.Media;
+using System.Linq;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
@@ -64,12 +64,17 @@ public partial class MainWindow
             Width = 0, Height = 0
         });
         trayOwner.AddHook(TrayHook);
-        trayIcon = CreateBatteryIcon();
+        trayIcon = CreateGlanceIcon();
         shellRetry.Tick += (_, _) => ConnectShell();
         settle.Tick += (_, _) => { settle.Stop(); PlaceOnDesktop(); };
         onForeground = (_, _, _, _, _, _, _) =>
         {
-            if (!desktopStopped) Dispatcher.InvokeAsync(QueuePlacement);
+            if (!desktopStopped) Dispatcher.InvokeAsync(() =>
+            {
+                if (desktopStopped) return;
+                CheckMenuFocus();
+                QueuePlacement();
+            });
         };
         // EVENT_SYSTEM_FOREGROUND, out of context, skip our own process.
         foregroundHook = SetWinEventHook(3, 3, IntPtr.Zero, onForeground, 0, 0, 2);
@@ -157,7 +162,11 @@ public partial class MainWindow
     private void StopDesktop()
     {
         desktopStopped = true;
-        if (trayMenu != null) trayMenu.IsOpen = false;
+        StopWatchingMenu();
+        ContextMenu.IsOpen = false;
+        ClearMenuGlass();
+        CloseTip();
+        settingsWindow?.Close();
         shellRetry.Stop();
         settle.Stop();
         if (foregroundHook != IntPtr.Zero) UnhookWinEvent(foregroundHook);
@@ -198,24 +207,16 @@ public partial class MainWindow
     private NotifyIcon TrayData() => new()
     {
         Size = (uint)Marshal.SizeOf<NotifyIcon>(), Window = trayOwner!.Handle, Id = 1,
-        Flags = 0x87, Callback = TrayMessage, Icon = trayIcon,
-        Tip = "Battery Widget", Info = "", Title = ""
+        Flags = FullTip.Length > 127 && versionFour ? 7u : 0x87u, Callback = TrayMessage, Icon = trayIcon,
+        Tip = NativeTip(), Info = "", Title = ""
     };
 
-    private static IntPtr CreateBatteryIcon()
+    private static IntPtr CreateGlanceIcon()
     {
-        var visual = new DrawingVisual();
-        using (var dc = visual.RenderOpen())
-        {
-            var green = new SolidColorBrush(Color.FromRgb(48, 209, 88));
-            dc.DrawRoundedRectangle(green, null, new Rect(1, 6, 27, 20), 4, 4);
-            dc.DrawRoundedRectangle(green, null, new Rect(29, 12, 3, 8), 1, 1);
-            dc.DrawGeometry(Brushes.Black, null, Geometry.Parse("M17,7 L8,17 H14 L12,25 L21,14 H15 Z"));
-        }
-        var image = new RenderTargetBitmap(32, 32, 96, 96, PixelFormats.Pbgra32);
-        image.Render(visual);
+        using var source = Application.GetResourceStream(new Uri("Glance.ico", UriKind.Relative)).Stream;
+        var frames = new IconBitmapDecoder(source, BitmapCreateOptions.None, BitmapCacheOption.OnLoad).Frames;
         var encoder = new PngBitmapEncoder();
-        encoder.Frames.Add(BitmapFrame.Create(image));
+        encoder.Frames.Add(frames.First(frame => frame.PixelWidth == 32));
         using var stream = new MemoryStream();
         encoder.Save(stream);
         var bytes = stream.ToArray();
@@ -233,6 +234,13 @@ public partial class MainWindow
         if (message != TrayMessage) return IntPtr.Zero;
         handled = true;
         int action = (int)(l.ToInt64() & 0xffff);
+        if (action == 0x406) { ShowFullTip(); return IntPtr.Zero; }
+        if (action == 0x407) { CloseTip(); return IntPtr.Zero; }
+        if (action == 0x200 && !active && !locked && !suspended && Environment.TickCount64 - lastHiddenRefresh > 15000)
+        {
+            lastHiddenRefresh = Environment.TickCount64;
+            Dispatcher.InvokeAsync(() => RefreshNow(false));
+        }
         if (versionFour ? action is 0x400 or 0x401 : action == 0x202)
             Dispatcher.InvokeAsync(ToggleWidget);
         else if (versionFour ? action == 0x7B : action == 0x205)
@@ -242,29 +250,12 @@ public partial class MainWindow
         return IntPtr.Zero;
     }
 
-    private ContextMenu? trayMenu;
-
     private void ShowTrayMenu(IntPtr hwnd)
     {
-        if (trayMenu?.IsOpen == true) { trayMenu.IsOpen = false; return; }
-        var menu = new ContextMenu { Placement = PlacementMode.MousePoint };
-        trayMenu = menu;
-        var toggle = new MenuItem { Header = hiding || !IsVisible ? "Tampilkan widget" : "Sembunyikan widget" };
-        toggle.Click += (_, _) => ToggleWidget();
-        menu.Items.Add(toggle);
-        if (passThrough)
-        {
-            var restore = new MenuItem { Header = "Matikan klik tembus" };
-            restore.Click += (_, _) => SetPassThrough(false);
-            menu.Items.Add(restore);
-        }
-        menu.Items.Add(new Separator());
-        var exit = new MenuItem { Header = "Keluar dari Battery Widget" };
-        exit.Click += (_, _) => Dispatcher.InvokeAsync(Close);
-        menu.Items.Add(exit);
-        menu.Closed += (_, _) => { if (trayMenu == menu) trayMenu = null; };
+        CloseTip();
+        if (ContextMenu.IsOpen) { ContextMenu.IsOpen = false; return; }
         SetForegroundWindow(hwnd);
-        menu.IsOpen = true;
+        ContextMenu.Placement = PlacementMode.MousePoint;
+        ContextMenu.IsOpen = true;
     }
 }
-

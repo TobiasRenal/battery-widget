@@ -1,7 +1,7 @@
-﻿<Window x:Class="BatteryWidget.MainWindow"
+<Window x:Class="BatteryWidget.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Battery Widget" Width="320" SizeToContent="Height"
+        Title="Glance" Width="320" SizeToContent="Height"
         ShowActivated="False" WindowStyle="None" ResizeMode="NoResize"
         AllowsTransparency="True" Background="Transparent">
     <Window.Resources>
@@ -10,27 +10,38 @@
         <SolidColorBrush x:Key="TrackBrush" Color="#38FFFFFF"/>
     </Window.Resources>
     <Window.ContextMenu>
-        <ContextMenu>
-            <MenuItem x:Name="SizeMenu" Header="Ukuran">
+        <ContextMenu StaysOpen="False" Opened="MenuOpened" Closed="MenuClosed">
+            <ContextMenu.Resources>
+                <ResourceDictionary>
+                    <ResourceDictionary.MergedDictionaries>
+                        <ResourceDictionary Source="WidgetMenu.xaml"/>
+                    </ResourceDictionary.MergedDictionaries>
+                </ResourceDictionary>
+            </ContextMenu.Resources>
+            <MenuItem x:Name="RefreshItem" Icon="&#xE72C;" Header="Perbarui baterai" Click="ManualRefresh"/>
+            <MenuItem Icon="&#xE713;" Header="Pengaturan…" Click="OpenSettings"/>
+            <Separator/>
+            <MenuItem x:Name="SizeMenu" Icon="&#xE740;" Header="Ukuran">
                 <MenuItem Header="Kecil (80%)" Tag="80" Click="ChangeSize"/>
                 <MenuItem Header="Sedang (100%)" Tag="100" Click="ChangeSize"/>
                 <MenuItem Header="Besar (120%)" Tag="120" Click="ChangeSize"/>
             </MenuItem>
-            <MenuItem x:Name="ThemeMenu" Header="Tema">
+            <MenuItem x:Name="ThemeMenu" Icon="&#xE790;" Header="Tema">
                 <MenuItem Header="Gelap" Tag="Dark" Click="ChangeTheme"/>
                 <MenuItem Header="Terang" Tag="Light" Click="ChangeTheme"/>
+                <MenuItem x:Name="WindowsThemeItem" Header="Ikuti tema Windows" IsCheckable="True" Click="ToggleWindowsTheme"/>
             </MenuItem>
             <Separator/>
-            <MenuItem x:Name="LockItem" Header="Kunci posisi" IsCheckable="True" Click="ToggleLock"/>
-            <MenuItem x:Name="PassItem" Header="Klik tembus" IsCheckable="True"
+            <MenuItem x:Name="LockItem" Icon="&#xE72E;" Header="Kunci posisi" IsCheckable="True" Click="ToggleLock"/>
+            <MenuItem x:Name="PassItem" Icon="&#xE962;" Header="Klik tembus" IsCheckable="True"
                       InputGestureText="Ctrl+Alt+Shift+P" Click="TogglePass"/>
             <Separator/>
-            <MenuItem x:Name="LoginItem" Header="Jalankan saat masuk Windows" IsCheckable="True" Click="ChangeLogin"/>
-            <MenuItem Header="Reset pengaturan…" Click="ResetSettings"/>
+            <MenuItem x:Name="LoginItem" Icon="&#xE7E8;" Header="Jalankan saat masuk Windows" IsCheckable="True" Click="ChangeLogin"/>
+            <MenuItem Icon="&#xE777;" Header="Reset pengaturan…" Click="ResetSettings"/>
             <Separator/>
-            <MenuItem x:Name="HideItem" Header="Sembunyikan" InputGestureText="Ctrl+Alt+Shift+B"
+            <MenuItem x:Name="HideItem" Icon="&#xE890;" Header="Sembunyikan" InputGestureText="Ctrl+Alt+Shift+B"
                       Click="ToggleVisibility"/>
-            <MenuItem Header="Keluar dari Battery Widget" Click="ExitWidget"/>
+            <MenuItem Icon="&#xE7E8;" Header="Keluar dari Glance" Click="ExitWidget"/>
         </ContextMenu>
     </Window.ContextMenu>
     <Border x:Name="Panel" Width="320" Opacity="0" Height="200" VerticalAlignment="Top" CornerRadius="24" BorderThickness="1"
@@ -67,9 +78,13 @@
                                    FontFamily="Segoe UI Variable Display, Segoe UI"
                                    Typography.NumeralAlignment="Tabular" FontWeight="SemiBold"
                                    LineHeight="52" LineStackingStrategy="BlockLineHeight"/>
+                        <Grid>
                         <TextBlock x:Name="Detail" FontFamily="Segoe UI Variable Text, Segoe UI"
                                    FontSize="13" Margin="0,3,0,0" Foreground="{DynamicResource Muted}"
                                    TextWrapping="Wrap"/>
+                        <TextBlock x:Name="RefreshNote" Visibility="Collapsed" Margin="0,3,0,0"
+                                   FontSize="13" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"/>
+                        </Grid>
                     </StackPanel>
                 </StackPanel>
                 <Border x:Name="DeviceArea" Visibility="Collapsed" Margin="14,0,14,12"

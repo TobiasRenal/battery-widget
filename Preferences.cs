@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -94,26 +94,78 @@ public partial class MainWindow
     private void SavePreferences()
     {
         if (restoring || closed) return;
+        settingsWindow?.Sync();
         settings = settings with { Locked = LockItem.IsChecked, ClickThrough = passThrough };
         try { settings.Write(WidgetSettings.FilePath); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             WidgetLog.Error("save settings", e);
             MessageBox.Show("Pengaturan belum tersimpan. Periksa akses folder BatteryWidget di LocalAppData.",
-                "Battery Widget", MessageBoxButton.OK, MessageBoxImage.Warning);
+                "Glance", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
+    }
+
+    private bool lightMode;
+
+    private bool ResolveTheme()
+    {
+        if (settings.FollowWindowsTheme)
+        {
+            try
+            {
+                using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
+                    @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+                if (key?.GetValue("AppsUseLightTheme") is int mode) return mode != 0;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+            {
+                WidgetLog.Error("Windows app theme", e);
+            }
+        }
+        return settings.Light;
+    }
+
+    private void WindowsThemeChanged()
+    {
+        if (closed || !settings.FollowWindowsTheme) return;
+        bool light = ResolveTheme();
+        if (light != lightMode) ApplyTheme(light);
+    }
+
+    private void ToggleWindowsTheme(object sender, RoutedEventArgs args) =>
+        SetFollowWindows(WindowsThemeItem.IsChecked);
+
+    private void SetFollowWindows(bool enabled)
+    {
+        settings = settings with { FollowWindowsTheme = enabled };
+        ApplyTheme(ResolveTheme());
+        SavePreferences();
+    }
+
+    private void ApplyTheme(bool light)
+    {
+        lightMode = light;
+        Resources["Ink"] = lightMode ? Brushes.Black : Brushes.White;
+        Resources["Muted"] = new SolidColorBrush(lightMode ? Color.FromRgb(51, 57, 68) : Color.FromArgb(230, 255, 255, 255));
+        Resources["TrackBrush"] = new SolidColorBrush(lightMode ? Color.FromArgb(45, 0, 0, 0) : Color.FromArgb(56, 255, 255, 255));
+        foreach (MenuItem option in ThemeMenu.Items)
+        {
+            if (option == WindowsThemeItem) continue;
+            option.IsEnabled = !settings.FollowWindowsTheme;
+            option.IsChecked = option.IsEnabled && (string)option.Tag == (lightMode ? "Light" : "Dark");
+        }
+        WindowsThemeItem.IsChecked = settings.FollowWindowsTheme;
+        UpdateMenuTheme();
+        ApplyTint();
+        settingsWindow?.Sync();
     }
 
     private void ApplyAppearance()
     {
         Width = 320 * WidgetScale;
         Panel.LayoutTransform = new ScaleTransform(WidgetScale, WidgetScale);
-        Resources["Ink"] = settings.Light ? Brushes.Black : Brushes.White;
-        Resources["Muted"] = new SolidColorBrush(settings.Light ? Color.FromRgb(51, 57, 68) : Color.FromArgb(230, 255, 255, 255));
-        Resources["TrackBrush"] = new SolidColorBrush(settings.Light ? Color.FromArgb(45, 0, 0, 0) : Color.FromArgb(56, 255, 255, 255));
         foreach (MenuItem option in SizeMenu.Items) option.IsChecked = (string)option.Tag == settings.Size.ToString();
-        foreach (MenuItem option in ThemeMenu.Items) option.IsChecked = (string)option.Tag == (settings.Light ? "Light" : "Dark");
-        ApplyTint();
+        ApplyTheme(ResolveTheme());
         UpdateLayout();
         UpdateGlass();
         FitWindow();
@@ -122,8 +174,8 @@ public partial class MainWindow
 
     private void ApplyTint()
     {
-        byte alpha = glassReady && !passThrough ? (byte)(settings.Light ? 190 : 152) : (byte)227;
-        Panel.Background = new SolidColorBrush(settings.Light
+        byte alpha = glassReady && !passThrough ? (byte)(lightMode ? 190 : 152) : (byte)227;
+        Panel.Background = new SolidColorBrush(lightMode
             ? Color.FromArgb(alpha, 245, 247, 252) : Color.FromArgb(alpha, 29, 33, 44));
     }
 
@@ -136,8 +188,9 @@ public partial class MainWindow
 
     private void ChangeTheme(object sender, RoutedEventArgs args)
     {
+        if (settings.FollowWindowsTheme) return;
         settings = settings with { Light = (string)((MenuItem)sender).Tag == "Light" };
-        ApplyAppearance();
+        ApplyTheme(settings.Light);
         SavePreferences();
     }
 
@@ -149,13 +202,14 @@ public partial class MainWindow
         {
             LoginStartup.Set(enabled);
             LoginItem.IsChecked = enabled;
+            settingsWindow?.Sync();
             return true;
         }
         catch (Exception e)
         {
             LoginItem.IsChecked = !enabled;
             WidgetLog.Error("login setting", e);
-            MessageBox.Show("Windows tidak dapat mengubah pengaturan startup. " + e.Message, "Battery Widget");
+            MessageBox.Show("Windows tidak dapat mengubah pengaturan startup. " + e.Message, "Glance");
             return false;
         }
     }
@@ -163,7 +217,7 @@ public partial class MainWindow
     private void ResetSettings(object sender, RoutedEventArgs args)
     {
         if (MessageBox.Show("Kembalikan ukuran, tema, posisi, dan preferensi awal serta matikan startup otomatis?",
-            "Reset Battery Widget", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No)
+            "Reset Glance", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No)
             != MessageBoxResult.Yes) return;
         if (LoginItem.IsChecked && !SetLogin(false)) return;
         RestoreDefaults();
@@ -182,4 +236,3 @@ public partial class MainWindow
         SavePlacement();
     }
 }
-

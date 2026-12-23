@@ -85,6 +85,10 @@ public partial class MainWindow
         if (closed) return IntPtr.Zero;
         switch (message)
         {
+            case 0x001A: // WM_SETTINGCHANGE
+            case 0x031A: // WM_THEMECHANGED
+                if (settings.FollowWindowsTheme) Dispatcher.InvokeAsync(WindowsThemeChanged);
+                break;
             case 0x21: // WM_MOUSEACTIVATE
                 handled = true;
                 return new IntPtr(3); // MA_NOACTIVATE
@@ -142,6 +146,7 @@ public partial class MainWindow
             Pulse(false);
             return;
         }
+        WindowsThemeChanged();
         bluetooth = new BluetoothMonitor();
         estimate = new BatteryEstimate();
         bool restartPulse = wasCharging;
@@ -234,7 +239,7 @@ public partial class MainWindow
     private async Task RefreshDevices()
     {
         bluetoothTimer.Stop();
-        if (!active || busy) return;
+        if (!active || busy || refreshing) return;
         busy = true;
         StartWatchers();
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(6));
@@ -281,9 +286,3 @@ public partial class MainWindow
         Bolt.BeginAnimation(OpacityProperty, pulse);
     }
 }
-
-
-
-
-
-

@@ -1,14 +1,19 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <Product>Glance</Product>
+    <AssemblyTitle>Glance</AssemblyTitle>
+    <ApplicationIcon>Glance.ico</ApplicationIcon>
     <UseWPF>true</UseWPF>
     <RollForward>Major</RollForward>
     <Nullable>enable</Nullable>
     <TieredCompilation>false</TieredCompilation>
   </PropertyGroup>
   <ItemGroup>
+    <Resource Include="Glance.ico" />
+    <Resource Include="Glance.png" />
     <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="9" />
   </ItemGroup>
 </Project>

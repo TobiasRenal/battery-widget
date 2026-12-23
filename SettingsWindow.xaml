@@ -1,0 +1,141 @@
+<Window x:Class="BatteryWidget.SettingsWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Pengaturan Glance" Width="438" SizeToContent="Height"
+    WindowStartupLocation="CenterScreen" ResizeMode="NoResize" ShowInTaskbar="True"
+    FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14"
+    Background="{DynamicResource Base}" Foreground="{DynamicResource Ink}">
+    <Window.Resources>
+        <Style TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource Chip}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+            <Setter Property="Padding" Value="12,7"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Face" Background="{TemplateBinding Background}" CornerRadius="7" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Opacity" Value=".8"/></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Face" Property="Opacity" Value=".6"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Face" Property="Opacity" Value=".5"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Face" CornerRadius="6" Background="Transparent" Padding="8,5" Margin="2">
+                            <ContentPresenter HorizontalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Face" Property="Background" Value="#26888888"/></Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Face" Property="Background" Value="#126BE3"/>
+                                <Setter Property="Foreground" Value="White"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style TargetType="CheckBox">
+            <EventSetter Event="Loaded" Handler="SlideSwitch"/>
+            <EventSetter Event="Checked" Handler="SlideSwitch"/>
+            <EventSetter Event="Unchecked" Handler="SlideSwitch"/>
+            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <DockPanel Background="Transparent" Margin="0,7">
+                            <Border DockPanel.Dock="Right" x:Name="Rail" Background="#FF84848B" CornerRadius="12" Width="40" Height="23">
+                                <Ellipse x:Name="Knob" HorizontalAlignment="Left" Width="19" Height="19" Fill="White" Margin="2"/>
+                            </Border>
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </DockPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Rail" Property="Background" Value="#24B962"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".45"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Background="{DynamicResource Base}">
+        <StackPanel Margin="20">
+            <DockPanel Margin="0,0,0,14">
+                <Button x:Name="Refresh" DockPanel.Dock="Right" Content="Perbarui" Click="RefreshClick"/>
+                <Image Source="Glance.png" RenderOptions.BitmapScalingMode="HighQuality" Width="32" Height="32" Margin="0,0,10,0" DockPanel.Dock="Left"/>
+                <TextBlock Text="Glance" FontSize="23" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            </DockPanel>
+            <Border CornerRadius="12" Background="{DynamicResource Card}" Padding="15,12">
+                <StackPanel>
+                    <ScrollViewer MaxHeight="108" VerticalScrollBarVisibility="Auto">
+                        <ItemsControl x:Name="Batteries">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Height="32">
+                                        <TextBlock Text="{Binding Icon}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                   FontSize="18" Width="30" VerticalAlignment="Center"/>
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" FontWeight="SemiBold"
+                                                   VerticalAlignment="Center" Typography.NumeralAlignment="Tabular"/>
+                                        <Ellipse DockPanel.Dock="Right" Fill="{Binding Indicator}" Width="9" Height="9" Margin="10,0,7,0"/>
+                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"
+                                                   ToolTip="{Binding Name}" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                    <TextBlock x:Name="LaptopDetail" Margin="0,6,0,0" FontSize="13" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="Status" FontSize="12" Opacity=".72" Margin="0,6,0,0" Text="Pembaruan otomatis"/>
+                </StackPanel>
+            </Border>
+            <TextBlock Text="Tampilan" FontWeight="SemiBold" Margin="3,18,0,7"/>
+            <Border CornerRadius="12" Background="{DynamicResource Card}" Padding="15,12">
+                <StackPanel>
+                    <DockPanel>
+                        <Border DockPanel.Dock="Right" Background="{DynamicResource Chip}" CornerRadius="8" Width="224">
+                            <UniformGrid Rows="1">
+                                <RadioButton x:Name="Small" GroupName="size" Tag="0" Content="Kecil" Click="Choice"/>
+                                <RadioButton x:Name="Medium" GroupName="size" Tag="1" Content="Sedang" Click="Choice"/>
+                                <RadioButton x:Name="Large" GroupName="size" Tag="2" Content="Besar" Click="Choice"/>
+                            </UniformGrid>
+                        </Border>
+                        <TextBlock VerticalAlignment="Center" Text="Ukuran"/>
+                    </DockPanel>
+                    <DockPanel Margin="0,12,0,0">
+                        <Border DockPanel.Dock="Right" Background="{DynamicResource Chip}" CornerRadius="8" Width="224">
+                            <UniformGrid Rows="1">
+                                <RadioButton x:Name="Dark" GroupName="theme" Tag="0" Content="Gelap" Click="Choice"/>
+                                <RadioButton x:Name="Light" GroupName="theme" Tag="1" Content="Terang" Click="Choice"/>
+                            </UniformGrid>
+                        </Border>
+                        <TextBlock VerticalAlignment="Center" Text="Tema"/>
+                    </DockPanel>
+                    <CheckBox x:Name="FollowWindows" Tag="followWindows" Content="Ikuti tema Windows" Click="Toggle"/>
+                </StackPanel>
+            </Border>
+            <TextBlock Text="Perilaku widget" FontWeight="SemiBold" Margin="3,18,0,7"/>
+            <Border CornerRadius="12" Background="{DynamicResource Card}" Padding="15,6">
+                <StackPanel>
+                    <CheckBox x:Name="Lock" Tag="lock" Content="Kunci posisi" Click="Toggle"/>
+                    <CheckBox x:Name="Pass" Tag="pass" Content="Klik tembus" Click="Toggle"/>
+                    <CheckBox x:Name="Login" Tag="login" Content="Jalankan saat masuk Windows" Click="Toggle"/>
+                </StackPanel>
+            </Border>
+            <DockPanel Margin="0,18,0,0">
+                <Button DockPanel.Dock="Left" Content="Reset pengaturan…" Click="Reset"/>
+                <Button Content="Selesai" Click="Done" IsCancel="True" HorizontalAlignment="Right" Background="#126BE3" Foreground="White" Width="92"/>
+            </DockPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Window>

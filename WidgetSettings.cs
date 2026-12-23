@@ -14,6 +14,7 @@ internal sealed record WidgetSettings
     public bool Bottom { get; init; }
     public int Size { get; init; } = 100;
     public bool Light { get; init; }
+    public bool FollowWindowsTheme { get; init; }
     public bool Locked { get; init; }
     public bool ClickThrough { get; init; }
 

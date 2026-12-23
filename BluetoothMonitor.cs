@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
@@ -14,10 +14,6 @@ internal record Peripheral(string Name, string Icon, int? Level)
 {
     public string Key { get; init; } = Name;
     public string Value => Level is int n ? $"{n}%" : "—";
-    public string Color => Level switch
-    {
-        null => "#AAFFFFFF", < 20 => "#FF453A", <= 40 => "#FFD60A", _ => "#30D158"
-    };
 }
 
 internal sealed class BluetoothMonitor

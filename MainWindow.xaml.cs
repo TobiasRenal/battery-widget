@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Collections.Generic;
@@ -25,7 +25,7 @@ public partial class MainWindow : Window
         Closing += (_, _) => { SavePlacement(); StopDesktop(); StopInteraction(); StopMonitoring(); frost.Dispose(); };
     }
 
-    private void ExitWidget(object sender, RoutedEventArgs e) => Close();
+    private void ExitWidget(object sender, RoutedEventArgs e) => Dispatcher.InvokeAsync(Close);
 
     private IReadOnlyList<Peripheral> displayed = Array.Empty<Peripheral>();
     private readonly Dictionary<string, DeviceTile> tiles = new();
@@ -38,7 +38,11 @@ public partial class MainWindow : Window
         await layoutLock.WaitAsync();
         try
         {
-            if (!closed) await ArrangeDevices(rows);
+            if (!closed)
+            {
+                await ArrangeDevices(rows);
+                UpdateTrayTip();
+            }
         }
         finally { layoutLock.Release(); }
     }
@@ -210,6 +214,7 @@ public partial class MainWindow : Window
         timer.Interval = TimeSpan.FromSeconds(!available ? 8 : charging ? 15 : power.AC == 1 ? 45 : 25);
         if (active) timer.Start();
         ShowBattery(percent, charging);
+        UpdateTrayTip();
     }
 
     private static readonly DependencyProperty ProgressProperty = DependencyProperty.Register(
@@ -231,23 +236,9 @@ public partial class MainWindow : Window
             Bolt.Visibility = charging ? Visibility.Visible : Visibility.Collapsed;
         }
         Pulse(charging);
-        var green = Color.FromRgb(48, 209, 88);
-        var color = charging ? green : percent switch
-        {
-            < 20 => Color.FromRgb(255, 69, 58),
-            <= 40 => Color.FromRgb(255, 214, 10),
-            _ => green
-        };
         Percentage.Text = percent.HasValue ? $"{percent}%" : "—";
         Ring.Stroke = stroke;
-        var fromColor = stroke.Color;
-        stroke.Color = color;
-        if (animate && previous.HasValue && fromColor != color)
-            stroke.BeginAnimation(SolidColorBrush.ColorProperty,
-                new ColorAnimation(fromColor, color, TimeSpan.FromMilliseconds(280))
-                { FillBehavior = FillBehavior.Stop });
-        else
-            stroke.BeginAnimation(SolidColorBrush.ColorProperty, null);
+        BatteryPalette.Update(stroke, percent, charging, animate && previous.HasValue);
 
         double from = (double)GetValue(ProgressProperty);
         double target = percent ?? 0;
@@ -269,11 +260,3 @@ public partial class MainWindow : Window
     private void DrawRing(double percent) =>
         Ring.Data = RingGeometry.Create(percent, 58, Ring.StrokeThickness);
 }
-
-
-
-
-
-
-
-
