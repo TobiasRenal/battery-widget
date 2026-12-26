@@ -29,7 +29,7 @@ public partial class CalendarWindow : Window
         this.host = host;
         selected = today;
         InitializeComponent();
-        Motion = new MainWindow.CalendarMotion(host, this);
+        Motion = new MainWindow.WidgetMotion(host, this);
         InitHover();
         ApplyTheme(light);
         SourceInitialized += (_, _) =>
@@ -127,11 +127,13 @@ public partial class CalendarWindow : Window
 
     private void SelectDate(DateOnly date)
     {
+        bool monthChanged = selected.Month != date.Month || selected.Year != date.Year;
+        int direction = date.CompareTo(selected);
         if (selected != date) AgendaScroll.ScrollToTop();
         selected = date;
         RenderCalendar();
-        if (SystemParameters.ClientAreaAnimation)
-            Rows.BeginAnimation(OpacityProperty, DeviceTile.Ease(.45, 1, 160));
+        if (monthChanged && Days.IsVisible) WidgetFeedback.Reveal(Days, direction * 5);
+        if (Rows.IsVisible) WidgetFeedback.Reveal(Rows);
     }
 
     private void RenderCalendar()

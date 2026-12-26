@@ -83,17 +83,20 @@ public partial class MainWindow
         if (!ContextMenu.IsOpen || desktopStopped) return;
         BatteryChoice.IsChecked = !hiding && IsVisible;
         BatteryChoice.IsEnabled = HideItem.IsEnabled;
-        WeatherChoice.IsChecked = weatherView != null;
+        ClockChoice.IsChecked = CardShown(clockView);
+        ClockLock.IsChecked = settings.ClockLocked;
+        foreach (MenuItem item in ClockMenu.Items)
+            item.IsChecked = (string)item.Tag == ((int)settings.ClockLayout).ToString();
+        WeatherChoice.IsChecked = CardShown(weatherView);
         WeatherLock.IsChecked = settings.WeatherLocked;
         foreach (var entry in WeatherMenu.Items)
             if (entry is MenuItem option && option.Tag is string tag)
                 option.IsChecked = tag == ((int)settings.WeatherLayout).ToString();
-        CalendarChoice.IsChecked = calendar != null;
+        CalendarChoice.IsChecked = CardShown(calendar);
         CalendarLock.IsChecked = settings.CalendarLocked;
         foreach (MenuItem item in LayoutMenu.Items)
             item.IsChecked = (string)item.Tag == ((int)settings.CalendarLayout).ToString();
         HideItem.Header = hiding || !IsVisible ? "Tampilkan baterai" : "Sembunyikan baterai";
-        PassItem.Header = passThrough ? "Matikan klik tembus" : "Klik tembus baterai";
         var menu = ContextMenu;
         WatchMenu();
         menu.UpdateLayout();
@@ -152,6 +155,7 @@ public partial class MainWindow
 
     private void OpenSettings(object sender, RoutedEventArgs e)
     {
+        if (editing) SetEditing(false);
         Dispatcher.InvokeAsync(() =>
         {
             if (closed) return;
@@ -234,8 +238,10 @@ public partial class MainWindow
 
     internal void SyncSettings(SettingsWindow window)
     {
-        window.SetWidgets(!hiding && IsVisible, calendar != null, HideItem.IsEnabled, settings.CalendarLayout, weatherView != null, settings.WeatherLayout);
-        window.SetValues(settings.Size, lightMode, settings.FollowWindowsTheme, LockItem.IsChecked, passThrough,
+        window.SyncTransparency(settings);
+        window.SetWidgets(!hiding && IsVisible, CardShown(calendar), HideItem.IsEnabled, settings.CalendarLayout,
+            CardShown(weatherView), settings.WeatherLayout, CardShown(clockView), settings.ClockLayout);
+        window.SetValues(settings.Size, lightMode, settings.FollowWindowsTheme, LockItem.IsChecked,
             loginEnabled, loginAvailable,
             displayed.Prepend(new Peripheral("Laptop", "\uE7F8", previous)).ToArray(), batteryDetail, wasCharging);
     }
@@ -245,6 +251,10 @@ public partial class MainWindow
         switch (key)
         {
             case "battery": SetBattery(value == 1); break;
+            case "twelve": settings = settings with { Use12Hour = value == 1 }; ApplyClock(); SavePreferences(); break;
+            case "seconds": settings = settings with { ShowSecondsHand = value == 1 }; ApplyClock(); SavePreferences(); break;
+            case "clock": SetClock(value == 1); break;
+            case "clockLayout": SetClockLayout((ClockLayout)value); break;
             case "weather": SetWeather(value == 1); break;
             case "weatherLayout": SetForecastLayout((WeatherLayout)value); break;
             case "calendarLayout": SetCalendarLayout((CalendarLayout)value); break;
@@ -253,7 +263,6 @@ public partial class MainWindow
             case "theme": ChangeTheme(value == 1); break;
             case "followWindows": SetFollowWindows(value == 1); break;
             case "lock": LockItem.IsChecked = value == 1; ToggleLock(this, new()); break;
-            case "pass": SetPassThrough(value == 1); break;
             case "login": SetLogin(value == 1); break;
             case "reset": ResetSettings(this, new()); break;
         }

@@ -85,7 +85,7 @@
                 Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
         </Grid>
     </Border>
-    <TextBlock Margin="3,12,3,17" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Muted}">Pencarian dan koordinat kota dikirim ke <Hyperlink Foreground="{DynamicResource Blue}" NavigateUri="https://open-meteo.com/" RequestNavigate="Credit">Open-Meteo</Hyperlink> untuk prakiraan cuaca.</TextBlock>
+    <TextBlock Margin="3,12,3,17" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Muted}">Nama kota dicari melalui <Hyperlink Foreground="{DynamicResource Blue}" NavigateUri="https://open-meteo.com/" RequestNavigate="Credit">Open-Meteo</Hyperlink>.</TextBlock>
     <DockPanel>
         <Button x:Name="RemoveCity" Style="{DynamicResource Quiet}" Content="Hapus kota" Foreground="{DynamicResource Warning}" Click="Clear" DockPanel.Dock="Left"/>
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">

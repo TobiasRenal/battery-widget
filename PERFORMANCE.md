@@ -1,4 +1,16 @@
-﻿# Glance performance check
+# Glance performance check
+
+## Four-widget Release samples · 26 December 2026
+
+The isolated Windows probe used four visible widgets, the default analog clock and no physical Bluetooth devices reporting power. CPU is the percentage of one logical processor. The measurements have different durations and are indicative. No user settings were used.
+
+| Scenario | Duration | Mean CPU | Working set | Private commit |
+| --- | ---: | ---: | ---: | ---: |
+| Original animated hands, no city | 30.05 s | 23.710% | 129.94 MiB | 64.05 MiB |
+| Frame-limited hands, no city | 75.11 s | 10.567% | 131.07 MiB | 64.71 MiB |
+| Updated hands and animated rain after regression checks | 30.04 s | 18.413% | 143.32 MiB | 71.27 MiB |
+
+The second run reported 37.99 MiB private working set at the 65-second sample. In the rain run, managed heap after collection measured 4000 KiB at cycle 10 and 3992 KiB at cycle 20. Handles went from 550 to 547. This is a short check, not a multi-hour leak assessment. Power callbacks and TaskbarCreated were simulated. The probe did not suspend the machine, restart Explorer or physically reconnect Bluetooth.
 
 ## Local Release comparison
 

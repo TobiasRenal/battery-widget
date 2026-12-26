@@ -11,6 +11,7 @@ public partial class MainWindow
     private void ChooseWidget(object sender, RoutedEventArgs e)
     {
         if (sender == BatteryChoice) SetBattery(BatteryChoice.IsChecked);
+        else if (sender == ClockChoice) SetClock(ClockChoice.IsChecked);
         else if (sender == WeatherChoice) SetWeather(WeatherChoice.IsChecked);
         else SetCalendar(CalendarChoice.IsChecked);
     }
@@ -20,6 +21,7 @@ public partial class MainWindow
         if (closed) return;
         SetCalendar(settings.CalendarVisible);
         SetWeather(settings.WeatherVisible);
+        SetClock(settings.ClockVisible);
         SetBattery(settings.BatteryVisible || !HideItem.IsEnabled);
     }
 
@@ -30,8 +32,8 @@ public partial class MainWindow
 
     internal void SetCalendar(bool visible)
     {
-        if (visible == (calendar != null)) return;
-        if (!visible) { calendar?.Close(); return; }
+        if (!visible) { DismissCard(calendar); return; }
+        if (calendar != null) { KeepCard(calendar); return; }
 
         var view = new CalendarWindow(this, lightMode);
         calendar = view;
@@ -48,8 +50,9 @@ public partial class MainWindow
             settings = settings with { CalendarVisible = false };
             SavePreferences();
         };
+        AttachEditor(view);
         view.Show();
-        QueueWeatherFit();
+        QueueCardFit();
         QueuePlacement();
         if (!settings.CalendarVisible)
         {
@@ -86,6 +89,7 @@ public partial class MainWindow
             else if (calendar != null) picker.Owner = calendar;
             else if (IsVisible) picker.Owner = this;
             if (picker.ShowDialog() != true) return;
+            if (settings.City != picker.Selected) WeatherCache.Clear();
             settings = settings with { City = picker.Selected };
             SavePreferences();
             calendar?.RefreshWeather();
@@ -109,7 +113,7 @@ public partial class MainWindow
 
     internal void WidgetMenu(Window view)
     {
-        if (trayOwner != null) ShowTrayMenu(trayOwner.Handle, view is CalendarWindow ? MenuOrigin.Calendar : MenuOrigin.Weather);
+        if (trayOwner != null) ShowTrayMenu(trayOwner.Handle, view is ClockWindow ? MenuOrigin.Clock : view is CalendarWindow ? MenuOrigin.Calendar : MenuOrigin.Weather);
     }
 
     private IntPtr PlaceCalendar()

@@ -1,0 +1,158 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media.Imaging;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+namespace BatteryWidget;
+
+internal sealed partial class WeatherWindow
+{
+    internal double TestOffset => drift.X;
+
+    internal bool TestScene(WeatherCity place,Weather.Snapshot value)
+    {
+        city=place;
+        data=value;
+        stale=false;
+        Draw();
+        return drift.HasAnimatedProperties;
+    }
+}
+
+internal sealed partial class ClockFace
+{
+    internal double TestAngle => hands[2].Angle;
+}
+
+internal sealed partial class ClockWindow
+{
+    internal double TestAngle => face.TestAngle;
+}
+
+public partial class MainWindow
+{
+    private async Task Regression()
+    {
+        var folder=AppContext.BaseDirectory;
+        void Check(bool ok,string name)
+        {
+            if(!ok) throw new Exception(name);
+            File.AppendAllText(Path.Combine(folder,"checks.txt"),name+Environment.NewLine);
+        }
+        void Render(Window v,string name)
+        {
+            v.UpdateLayout();
+            var image=new RenderTargetBitmap((int)v.ActualWidth,(int)v.ActualHeight,96,96,System.Windows.Media.PixelFormats.Pbgra32);
+            image.Render(v);
+            var enc=new PngBitmapEncoder();
+            enc.Frames.Add(BitmapFrame.Create(image));
+            using var file=File.Create(Path.Combine(folder,name+".png"));
+            enc.Save(file);
+        }
+
+        foreach(double dpi in new[]{1d,1.25,1.5,1.75,2d})
+        {
+            int edge=-1920+(int)Math.Round(12*dpi);
+            for(int x=-1950;x<10;x++){
+                int target=SnapAxis(x,-1920,-200,dpi);
+                if(target<edge||target>-200||SnapAxis(target,-1920,-200,dpi)!=target)throw new Exception("DPI snap");
+            }
+        }
+        Check(true,"Negative monitor origin and five DPI scales");
+        var place=new WeatherCity("Jakarta",-6.2,106.8,null,"Indonesia");
+        var now=DateTime.UtcNow.AddHours(7);
+        var hours=Enumerable.Range(0,144).Select(i=>now.Date.AddHours(i)).ToArray();
+        var days=Enumerable.Range(0,6).Select(i=>now.Date.AddDays(i)).ToArray();
+        var forecast=new Weather.Snapshot(new(now,28,61,12,1),
+            new(hours,Enumerable.Repeat<double?>(27,144).ToArray(),Enumerable.Repeat<int?>(61,144).ToArray(),
+            new int[144],Enumerable.Repeat<int?>(60,144).ToArray()),
+            new(days,new int?[6],Enumerable.Repeat<double?>(32,6).ToArray(),Enumerable.Repeat<double?>(24,6).ToArray(),
+            days.Select(d=>(DateTime?)d.AddHours(6)).ToArray(),days.Select(d=>(DateTime?)d.AddHours(18)).ToArray()),25200);
+        WeatherCache.Save(place,forecast);
+        Check(WeatherCache.Read(place)?.Current.Weather_code==61 && WeatherCache.Read(place with {Latitude=52})==null,"Cache and city isolation");
+        var cache=Path.Combine(folder,"weather.json");
+        File.WriteAllText(cache,"{");
+        Check(WeatherCache.Read(place)==null,"Corrupt weather cache");
+        foreach(int code in new[]{0,2,45,61,75,95})
+        {
+            bool moving=weatherView!.TestScene(place,forecast with {Current=forecast.Current with {Weather_code=code}});
+            Check(moving==(code!=0 && SystemParameters.ClientAreaAnimation),"Weather animation "+code);
+        }
+        Check(Timeline.GetDesiredFrameRate(new DoubleAnimation())==60 &&
+            Timeline.GetDesiredFrameRate(new ColorAnimation())==60,"60 fps animation defaults");
+        if (SystemParameters.ClientAreaAnimation)
+        {
+            foreach (var code in new[]{2,61,75})
+            {
+                weatherView!.TestScene(place,forecast with { Current=forecast.Current with {Weather_code=code} });
+                await Task.Delay(400);
+                double last=weatherView.TestOffset;
+                double angle=clockView!.TestAngle;
+                int frames=0, clockFrames=0;
+                void Count(object? sender,EventArgs args)
+                {
+                    double position=weatherView.TestOffset;
+                    if(position!=last) frames++;
+                    last=position;
+                    if(angle!=clockView.TestAngle) clockFrames++;
+                    angle=clockView.TestAngle;
+                }
+                var watch=System.Diagnostics.Stopwatch.StartNew();
+                CompositionTarget.Rendering+=Count;
+                try { await Task.Delay(3000); }
+                finally { CompositionTarget.Rendering-=Count; }
+                Check(clockFrames>0,$"Clock updated {clockFrames/watch.Elapsed.TotalSeconds:F1} times/s");
+                Check(frames>0,$"Weather {code} updated {frames/watch.Elapsed.TotalSeconds:F1} times/s (WPF tier {RenderCapability.Tier>>16})");
+            }
+        }
+        weatherView!.TestScene(place,forecast);
+        await Task.Delay(240);
+        Render(weatherView!,"weather");
+        weatherView!.TestScene(place,forecast);
+        Check(!settings.Use12Hour && settings.ShowSecondsHand,"Default clock options");
+        SetOption("twelve",1);
+        SetOption("seconds",0);
+        SetClockLayout(ClockLayout.Digital);
+        await Task.Delay(240);
+        Render(clockView!,"digital");
+        Check(WidgetSettings.Read(WidgetSettings.FilePath) is {Use12Hour:true,ShowSecondsHand:false},"Clock preferences persisted");
+        SetClockLayout(ClockLayout.WorldGrid);
+        await Task.Delay(240);
+        Render(clockView!,"world");
+        SetOption("seconds",1);
+        SetClockLayout(ClockLayout.Classic);
+        Check(settings.ShowSecondsHand,"Seconds restored");
+        ShowAlerts();
+        var panel=alerts!;
+        panel.TimeInput.Text="11:23 PM";
+        panel.GetType().GetMethod("SetAlarm",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.Invoke(panel,[panel,new RoutedEventArgs()]);
+        Check(settings.AlarmDue?.ToLocalTime().Hour==23,"12 hour alarm input");
+        ScheduleAlarm(null);
+        panel.DurationInput.Text="00:00:02";
+        void Click(Button b)=>b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Click(panel.Run); Click(panel.Run);
+        Check(settings.PausedTimer>TimeSpan.Zero && settings.TimerDue==null,"Pause timer");
+        Click(panel.Run);
+        Check(settings.TimerDue.HasValue && settings.PausedTimer==null,"Resume timer");
+        await Task.Delay(400);
+        Render(panel,"alerts");
+        await Task.Delay(2000);
+        Check(settings.TimerDue==null && panel.Banner.IsVisible,"Timer alert");
+        panel.Close();
+        ScheduleAlarm(DateTimeOffset.UtcNow.AddMilliseconds(400));
+        bool handled=false;
+        HandleMessage(source!.Handle,0x218,(IntPtr)4,IntPtr.Zero,ref handled);
+        await Task.Delay(550);
+        Check(!active && !alertTimer.IsEnabled && settings.AlarmDue.HasValue,"Suspend callback");
+        HandleMessage(source.Handle,0x218,(IntPtr)18,IntPtr.Zero,ref handled);
+        await Task.Delay(500);
+        Check(active && settings.AlarmDue==null && alerts?.Banner.IsVisible==true,"Resume and overdue alarm");
+        alerts!.Close();
+        TrayHook(trayOwner!.Handle,TaskbarCreated,IntPtr.Zero,IntPtr.Zero,ref handled);
+        Check(trayReady && desktop!=IntPtr.Zero,"Explorer TaskbarCreated callback");
+    }
+}

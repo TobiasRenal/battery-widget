@@ -80,6 +80,7 @@
             <Border CornerRadius="12" Background="{DynamicResource Card}" Padding="15,6" Margin="0,0,0,14">
                 <StackPanel>
                     <CheckBox x:Name="ShowBattery" Tag="battery" Content="Baterai" Click="Toggle"/>
+                    <CheckBox x:Name="ShowClock" Tag="clock" Content="Jam" Click="Toggle"/>
                     <CheckBox x:Name="ShowWeather" Tag="weather" Content="Cuaca" Click="Toggle"/>
                     <CheckBox x:Name="ShowCalendar" Tag="calendar" Content="Kalender dan tugas" Click="Toggle"/>
                 </StackPanel>
@@ -155,14 +156,32 @@
                         <Button x:Name="CityButton" DockPanel.Dock="Right" Width="224" Click="CityClick"/>
                         <TextBlock Text="Kota cuaca" VerticalAlignment="Center"/>
                     </DockPanel>
+                    <DockPanel Margin="0,8">
+                        <Border DockPanel.Dock="Right" Background="{DynamicResource Chip}" CornerRadius="8" Width="224">
+                            <UniformGrid x:Name="ClockStyles" Columns="2">
+                                <RadioButton GroupName="clockLayout" Tag="0" Content="Angka" Click="Choice"/>
+                                <RadioButton GroupName="clockLayout" Tag="1" Content="Garis" Click="Choice"/>
+                                <RadioButton GroupName="clockLayout" Tag="2" Content="Digital" Click="Choice"/>
+                                <RadioButton GroupName="clockLayout" Tag="3" Content="Dunia 2 × 2" Click="Choice"/>
+                                <RadioButton GroupName="clockLayout" Tag="4" Content="Dunia lebar" Click="Choice"/>
+                            </UniformGrid>
+                        </Border>
+                        <TextBlock Text="Tampilan jam" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <CheckBox x:Name="Twelve" Tag="twelve" Content="Format 12 jam (AM/PM)" Click="Toggle"/>
+                    <CheckBox x:Name="Seconds" Tag="seconds" Content="Jarum detik" Click="Toggle"/>
+                    <Button Content="Alarm dan timer…" Margin="0,5" Click="OpenAlerts"/>
                     <CheckBox x:Name="FollowWindows" Tag="followWindows" Content="Ikuti tema Windows" Click="Toggle"/>
                 </StackPanel>
+            </Border>
+            <TextBlock Text="Transparansi widget" FontWeight="SemiBold" Margin="3,18,0,7"/>
+            <Border CornerRadius="12" Background="{DynamicResource Card}" Padding="15,9">
+                <StackPanel x:Name="TransparencyRows"/>
             </Border>
             <TextBlock Text="Widget baterai dan startup" FontWeight="SemiBold" Margin="3,18,0,7"/>
             <Border CornerRadius="12" Background="{DynamicResource Card}" Padding="15,6">
                 <StackPanel>
                     <CheckBox x:Name="Lock" Tag="lock" Content="Kunci posisi" Click="Toggle"/>
-                    <CheckBox x:Name="Pass" Tag="pass" Content="Klik tembus" Click="Toggle"/>
                     <CheckBox x:Name="Login" Tag="login" Content="Jalankan saat masuk Windows" Click="Toggle"/>
                 </StackPanel>
             </Border>

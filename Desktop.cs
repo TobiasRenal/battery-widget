@@ -104,7 +104,7 @@ public partial class MainWindow
 
     private void QueuePlacement()
     {
-        if (desktopStopped || (!IsVisible && calendar == null && weatherView == null)) return;
+        if (desktopStopped || (!IsVisible && calendar == null && weatherView == null && clockView == null)) return;
         settle.Stop();
         settle.Start();
     }
@@ -120,8 +120,9 @@ public partial class MainWindow
         // Insert immediately above Explorer's desktop. Never reparent into Explorer:
         // its restart must not destroy our layered WPF window or its blur surface.
         var baseWindow = PlaceCalendar();
-        if (weatherView is { IsVisible: true } forecast)
+        foreach (Window? forecast in new Window?[] { weatherView, clockView })
         {
+            if (forecast is not { IsVisible: true }) continue;
             var hwndWeather = new System.Windows.Interop.WindowInteropHelper(forecast).Handle;
             var aboveBase = GetWindow(baseWindow, 3);
             if (aboveBase != hwndWeather) InsertBelow(hwndWeather, aboveBase);
@@ -130,8 +131,7 @@ public partial class MainWindow
         if (!IsVisible || hiding || !active) return;
         var hwnd = source.Handle;
         var after = GetWindow(baseWindow, 3); // GW_HWNDPREV
-        var control = passControl == null ? IntPtr.Zero : new WindowInteropHelper(passControl).Handle;
-        while (after != IntPtr.Zero && (after == frost.Handle || after == control || !IsWindowVisible(after)))
+        while (after != IntPtr.Zero && (after == frost.Handle || !IsWindowVisible(after)))
             after = GetWindow(after, 3);
         if (after != hwnd)
         {
@@ -148,12 +148,7 @@ public partial class MainWindow
             }
             else InsertBelow(hwnd, after);
         }
-        if (control != IntPtr.Zero && IsWindowVisible(control))
-        {
-            var above = GetWindow(hwnd, 3);
-            if (above != control) InsertBelow(control, above);
-        }
-        if (!passThrough && GetWindow(hwnd, 2) != frost.Handle) frost.Position(true);
+        if (GetWindow(hwnd, 2) != frost.Handle) frost.Position(true);
     }
 
     private static void InsertBelow(IntPtr hwnd, IntPtr anchor)
@@ -169,13 +164,17 @@ public partial class MainWindow
     private void StopDesktop()
     {
         desktopStopped = true;
+        EndPreview(previewOwner);
         StopWatchingMenu();
         ContextMenu.IsOpen = false;
         ClearMenuGlass();
         CloseTip();
-        weatherFit.Stop();
+        cardFit.Stop();
+        clockView?.Close();
         weatherView?.Close();
         calendar?.Close();
+        alertTimer.Stop();
+        alerts?.Close();
         settingsWindow?.Close();
         shellRetry.Stop();
         settle.Stop();

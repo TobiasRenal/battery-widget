@@ -44,6 +44,7 @@ public partial class MainWindow
     private readonly List<IntPtr> registrations = new();
     private HwndSource? source;
     private CancellationTokenSource? scan;
+    private bool motionPaused;
     private bool closed, suspended, locked, pending, busy, active;
     private int failures;
     private BluetoothMonitor bluetooth = new();
@@ -93,16 +94,16 @@ public partial class MainWindow
             case 0x21: // WM_MOUSEACTIVATE
                 handled = true;
                 return new IntPtr(3); // MA_NOACTIVATE
+            case 0x1E: Dispatcher.InvokeAsync(CheckAlerts); break;
             case 0x312: // WM_HOTKEY
                 if ((int)w == ShowKey) ToggleWidget();
-                if ((int)w == PassKey) SetPassThrough(!passThrough);
                 handled = true;
                 break;
             case 0x218: // WM_POWERBROADCAST
                 switch ((int)w)
                 {
-                    case 4: suspended = true; UpdateActivity(); break;
-                    case 7: case 18: suspended = false; UpdateActivity(); break;
+                    case 4: alertTimer.Stop(); suspended = true; UpdateActivity(); break;
+                    case 7: case 18: suspended = false; UpdateActivity(); Dispatcher.InvokeAsync(CheckAlerts); break;
                     case 10: case 0x8013:
                         if (active)
                         {
@@ -117,7 +118,7 @@ public partial class MainWindow
                 if ((int)w is 7 or 8) { locked = (int)w == 7; UpdateActivity(); }
                 break;
             case 0x47: // WM_WINDOWPOSCHANGED
-                if (active && WindowState != WindowState.Minimized) frost.Position(!passThrough);
+                if (active && WindowState != WindowState.Minimized) frost.Position(true);
                 break;
             case 0x7E: // Display topology changed
                 Dispatcher.InvokeAsync(() =>
@@ -132,11 +133,17 @@ public partial class MainWindow
 
     private void UpdateActivity()
     {
+        bool pauseMotion = closed || suspended || locked;
+        if (pauseMotion != motionPaused)
+        {
+            motionPaused = pauseMotion;
+            clockView?.PauseClock(pauseMotion);
+            weatherView?.PauseSky(pauseMotion);
+        }
         bool visible = !closed && !suspended && !locked && IsVisible && WindowState != WindowState.Minimized;
         if (active == visible) return;
         active = visible;
-        SyncPassControl();
-        frost.Position(active && !passThrough);
+        frost.Position(active);
         if (!active)
         {
             timer.Stop();
@@ -299,7 +306,6 @@ public partial class MainWindow
                 FillBehavior = FillBehavior.Stop,
                 EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
             } : null;
-        if (pulse != null) Timeline.SetDesiredFrameRate(pulse, 60);
         laptop.Pulse(pulse);
     }
 }

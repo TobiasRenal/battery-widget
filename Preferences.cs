@@ -49,7 +49,6 @@ public partial class MainWindow
         try { loginEnabled = LoginStartup.Enabled(); }
         catch (Exception e) { loginAvailable = false; WidgetLog.Error("login status", e); }
         RestorePlacement();
-        if (settings.ClickThrough) SetPassThrough(true);
         restoring = false;
         if (settings.Monitor == null) SavePlacement();
         Dispatcher.InvokeAsync(RestoreWidgets);
@@ -74,7 +73,6 @@ public partial class MainWindow
         int y = bottomAligned ? work.Bottom - r.Height - (int)Math.Round(12 * Scale)
             : work.Top + (int)Math.Round(settings.Y * Scale);
         MoveTo(Clamp(x, work.Left, work.Right - r.Width), Clamp(y, work.Top, work.Bottom - r.Height));
-        PositionPassControl();
     }
 
     private void SavePlacement(bool userMove = false)
@@ -96,7 +94,7 @@ public partial class MainWindow
     {
         if (restoring || closed) return;
         settingsWindow?.Sync();
-        settings = settings with { Locked = LockItem.IsChecked, ClickThrough = passThrough };
+        settings = settings with { Locked = LockItem.IsChecked };
         try { settings.Write(WidgetSettings.FilePath); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -159,12 +157,11 @@ public partial class MainWindow
         UpdateLayout();
         UpdateGlass();
         FitWindow();
-        PositionPassControl();
     }
 
     private void ApplyTint()
     {
-        byte alpha = glassReady && !passThrough ? (byte)(lightMode ? 190 : 152) : (byte)227;
+        byte alpha = glassReady ? (byte)(lightMode ? 190 : 152) : (byte)227;
         Panel.Background = new SolidColorBrush(lightMode
             ? Color.FromArgb(alpha, 245, 247, 252) : Color.FromArgb(alpha, 29, 33, 44));
     }
@@ -217,9 +214,12 @@ public partial class MainWindow
     {
         restoring = true;
         StopSnap();
+        alertTimer.Stop();
+        alerts?.Close();
+        WeatherCache.Clear();
         settings = new WidgetSettings();
+        SetEditing(false);
         LockItem.IsChecked = false;
-        if (passThrough) SetPassThrough(false);
         ApplyAppearance();
         RestorePlacement();
         restoring = false;

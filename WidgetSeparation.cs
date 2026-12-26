@@ -148,14 +148,15 @@ public partial class MainWindow
         return best;
     }
 
-    private Pixel ResolveDrop(bool calendarFirst, Pixel requested)
+    private Pixel ResolveDrop(bool calendarFirst, Pixel requested, bool preview = false)
     {
-        QueueWeatherFit();
+        if (!preview) QueueCardFit();
         Window? moving = calendarFirst ? calendar : this;
-        if (weatherView is { IsVisible: true } && moving != null)
+        foreach (Window? neighbor in new Window?[] { clockView, weatherView })
         {
+            if (neighbor is not { IsVisible: true } || moving == null) continue;
             var hwnd = new WindowInteropHelper(moving).Handle;
-            var forecast = new WindowInteropHelper(weatherView).Handle;
+            var forecast = new WindowInteropHelper(neighbor).Handle;
             if (GetWindowRect(hwnd, out var raw) && GetWindowRect(forecast, out var weatherBounds)
                 && MonitorFromWindow(hwnd, 2) == MonitorFromWindow(forecast, 2)
                 && TooClose(raw, weatherBounds, (int)Math.Round(61 * Scale))
@@ -164,18 +165,18 @@ public partial class MainWindow
                 var slot = DesktopSlot(moving, raw, area, requested, true);
                 if (slot.X != requested.X || slot.Y != requested.Y)
                 {
-                    CancelSeparation();
+                    if (!preview) CancelSeparation();
                     return slot;
                 }
             }
         }
         if (!Pair(calendarFirst, out var first, out var other, out var work))
         {
-            CancelSeparation();
+            if (!preview) CancelSeparation();
             return requested;
         }
         var origin = dragOrigin;
-        CancelSeparation();
+        if (!preview) CancelSeparation();
         bool horizontal = origin is Pixel start &&
             Math.Abs(first.Left - start.X) > Math.Abs(first.Top - start.Y) + 5 * Scale;
         var anchor = At(first, requested);
@@ -194,14 +195,14 @@ public partial class MainWindow
         {
             if (push && FreeSlot(anchor, other, work, gap, horizontal) is Pixel destination)
             {
-                SlideWidget(!calendarFirst, destination, other, work);
+                if (!preview) SlideWidget(!calendarFirst, destination, other, work);
                 return requested;
             }
             // Preserve a locked neighbor or return the dragged widget to the free side.
             if (FreeSlot(other, anchor, work, gap, horizontal) is Pixel fallback) requested = fallback;
             else if (!locked && Pack(anchor, other, work, gap, horizontal) is { } pair)
             {
-                SlideWidget(!calendarFirst, pair.Second, other, work);
+                if (!preview) SlideWidget(!calendarFirst, pair.Second, other, work);
                 return pair.First;
             }
         }
@@ -211,7 +212,7 @@ public partial class MainWindow
     // Wait for SizeToContent and device-list animations to settle before rearranging.
     private void QueueSeparation(bool calendarFirst)
     {
-        QueueWeatherFit();
+        QueueCardFit();
         if (closed || resizing || calendar == null || dragOrigin.HasValue || dragging) return;
         resizeCalendar = calendarFirst;
         separationTimer.Stop();

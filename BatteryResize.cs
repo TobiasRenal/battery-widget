@@ -18,7 +18,12 @@ public partial class MainWindow
 
     private void InitBatteryResize()
     {
-        MouseEnter += (_, _) => UpdateResizeGrip();
+        MouseEnter += (_, _) =>
+        {
+            UpdateResizeGrip();
+            WidgetFeedback.Fade(ResizeGrip,.55,140);
+        };
+        MouseLeave += (_, _) => WidgetFeedback.Fade(ResizeGrip,0,180);
         PreviewMouseLeftButtonDown += ResizeStart;
         PreviewMouseMove += ResizeMove;
         PreviewMouseLeftButtonUp += (_, e) =>
@@ -42,7 +47,7 @@ public partial class MainWindow
 
     private Edge HitEdge(Point p)
     {
-        if (passThrough || hiding || dragging) return Edge.None;
+        if (hiding || dragging) return Edge.None;
         double dx = Math.Min(p.X, ActualWidth - p.X);
         double dy = Math.Min(p.Y, ActualHeight - p.Y);
         bool corner = dx <= 20 && dy <= 20;
@@ -149,8 +154,7 @@ public partial class MainWindow
         Width = Panel.Width = width;
         Height = Panel.Height = height;
         LayoutBattery();
-        if (changed && IsLoaded && SystemParameters.ClientAreaAnimation)
-            Devices.BeginAnimation(OpacityProperty, DeviceTile.Ease(.45, 1, 180));
+        if (changed && IsLoaded) WidgetFeedback.Reveal(Devices);
     }
 
     private void LayoutBattery()

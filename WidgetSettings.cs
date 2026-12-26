@@ -5,6 +5,8 @@ using Microsoft.Win32;
 
 namespace BatteryWidget;
 
+internal enum ClockLayout { Classic, Minimal, Digital, WorldGrid, WorldRow }
+
 internal enum WeatherLayout { Hourly, Summary, Sun, Daily }
 
 internal enum CalendarLayout { Wide, Date, Agenda, Full }
@@ -24,6 +26,10 @@ internal sealed record WidgetSettings
     public double? BatteryWidth { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public double? BatteryHeight { get; init; }
+    public int BatteryTransparency { get; init; }
+    public int CalendarTransparency { get; init; }
+    public int WeatherTransparency { get; init; }
+    public int ClockTransparency { get; init; }
     public int Size { get; init; } = 100;
     public bool Light { get; init; }
     public bool FollowWindowsTheme { get; init; }
@@ -31,6 +37,20 @@ internal sealed record WidgetSettings
     public bool BatteryVisible { get; init; } = true;
     public WeatherCity? City { get; init; }
     public CalendarLayout CalendarLayout { get; init; }
+    public bool ClockVisible { get; init; }
+    public ClockLayout ClockLayout { get; init; }
+    public ClockLayout LastSmallClock { get; init; } = ClockLayout.Classic;
+    public WeatherLayout LastSmallWeather { get; init; } = WeatherLayout.Summary;
+    public bool Use12Hour { get; init; }
+    public bool ShowSecondsHand { get; init; } = true;
+    public DateTimeOffset? AlarmDue { get; init; }
+    public DateTimeOffset? TimerDue { get; init; }
+    public TimeSpan? PausedTimer { get; init; }
+    public bool ClockLocked { get; init; }
+    public double? ClockX { get; init; }
+    public double? ClockY { get; init; }
+    public WeatherCity? ClockCity { get; init; }
+    public WeatherCity?[] WorldCities { get; init; } = new WeatherCity?[4];
     public bool WeatherVisible { get; init; }
     public WeatherLayout WeatherLayout { get; init; }
     public double? WeatherX { get; init; }
@@ -42,7 +62,6 @@ internal sealed record WidgetSettings
     public bool CalendarBottom { get; init; }
     public double? CalendarX { get; init; }
     public double? CalendarY { get; init; }
-    public bool ClickThrough { get; init; }
 
     internal static readonly string FilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -56,6 +75,12 @@ internal sealed record WidgetSettings
             var s = JsonSerializer.Deserialize<WidgetSettings>(File.ReadAllText(path)) ?? new();
             return s with
             {
+                LastSmallClock = s.ClockLayout is >= ClockLayout.Classic and < ClockLayout.WorldRow ? s.ClockLayout
+                    : s.LastSmallClock is >= ClockLayout.Classic and < ClockLayout.WorldRow ? s.LastSmallClock : ClockLayout.Classic,
+                LastSmallWeather = s.WeatherLayout is WeatherLayout.Summary or WeatherLayout.Sun ? s.WeatherLayout
+                    : s.LastSmallWeather == WeatherLayout.Sun ? WeatherLayout.Sun : WeatherLayout.Summary,
+                ClockLayout = Enum.IsDefined(s.ClockLayout) ? s.ClockLayout : ClockLayout.Classic,
+                WorldCities = s.WorldCities is { Length: 4 } ? s.WorldCities : new WeatherCity?[4],
                 WeatherLayout = Enum.IsDefined(s.WeatherLayout) ? s.WeatherLayout : WeatherLayout.Hourly,
                 CalendarLayout = Enum.IsDefined(s.CalendarLayout) ? s.CalendarLayout : CalendarLayout.Wide,
                 BatteryWidth = null,

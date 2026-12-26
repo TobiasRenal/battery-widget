@@ -10,12 +10,12 @@ namespace BatteryWidget;
 public partial class MainWindow
 {
     private WeatherWindow? weatherView;
-    private readonly DispatcherTimer weatherFit = new() { Interval = TimeSpan.FromMilliseconds(350) };
+    private readonly DispatcherTimer cardFit = new() { Interval = TimeSpan.FromMilliseconds(350) };
 
     private void SetWeather(bool show)
     {
-        if (!show) { weatherView?.Close(); return; }
-        if (weatherView != null) return;
+        if (!show) { DismissCard(weatherView); return; }
+        if (weatherView != null) { KeepCard(weatherView); return; }
         var view = weatherView = new WeatherWindow(this);
         view.SetLayout(settings.WeatherLayout);
         var area = SystemParameters.WorkArea;
@@ -23,15 +23,15 @@ public partial class MainWindow
         view.Top = settings.WeatherY ?? area.Top + 12;
         view.Closed += (_, _) =>
         {
-            weatherFit.Stop();
-            weatherFit.Tick -= FitForecast;
+
             weatherView = null;
             if (desktopStopped) return;
             settings = settings with { WeatherVisible = false };
             SavePreferences();
         };
-        weatherFit.Tick += FitForecast;
+
         settings = settings with { WeatherVisible = true };
+        AttachEditor(view);
         view.Show();
         QueuePlacement();
         SavePreferences();
@@ -42,7 +42,11 @@ public partial class MainWindow
 
     private void SetForecastLayout(WeatherLayout layout)
     {
-        settings = settings with { WeatherLayout = layout };
+        settings = settings with
+        {
+            WeatherLayout = layout,
+            LastSmallWeather = layout is WeatherLayout.Summary or WeatherLayout.Sun ? layout : settings.LastSmallWeather
+        };
         if (weatherView == null) SetWeather(true);
         else weatherView.SetLayout(layout);
         SavePreferences();
@@ -62,51 +66,51 @@ public partial class MainWindow
         SavePreferences();
     }
 
-    private void QueueWeatherFit()
+    private void QueueCardFit()
     {
-        if (weatherView == null || desktopStopped) return;
-        weatherFit.Stop();
-        weatherFit.Start();
+        if ((weatherView == null && clockView == null) || desktopStopped) return;
+        cardFit.Stop();
+        cardFit.Start();
     }
 
-    private void FitForecast(object? sender, EventArgs e)
+    private bool PositionLocked(Window view) => view switch
     {
-        if (weatherView is not { IsVisible: true } view) { weatherFit.Stop(); return; }
-        if (dragging || resizing || view.Motion.Busy || calendar?.Motion.Busy == true || batterySlide?.Running == true) return;
-        weatherFit.Stop();
-        var handle = new WindowInteropHelper(view).Handle;
-        if (!GetWindowRect(handle, out var rect) || !WorkArea(MonitorFromWindow(handle, 2), out var work)) return;
-        if (settings.WeatherLocked)
+        ClockWindow => settings.ClockLocked,
+        WeatherWindow => settings.WeatherLocked,
+        CalendarWindow => settings.CalendarLocked,
+        _ => LockItem.IsChecked
+    };
+
+    private void FitCards(object? sender, EventArgs e)
+    {
+        if (dragging || resizing || clockView?.Motion.Busy == true || weatherView?.Motion.Busy == true ||
+            calendar?.Motion.Busy == true || batterySlide?.Running == true) return;
+        cardFit.Stop();
+        foreach (Window? view in new Window?[] { clockView, weatherView, calendar, active && !hiding ? this : null })
         {
-            foreach (Window? peer in new Window?[] { active && !hiding && !LockItem.IsChecked ? this : null,
-                settings.CalendarLocked ? null : calendar })
-            {
-                if (peer is not { IsVisible: true }) continue;
-                var hwnd = new WindowInteropHelper(peer).Handle;
-                if (MonitorFromWindow(hwnd,2) != MonitorFromWindow(handle,2) || !GetWindowRect(hwnd,out var r)
-                    || !TooClose(r,rect,(int)Math.Round(12 * Scale))) continue;
-                var slot = DesktopSlot(peer,r,work,new Pixel(r.Left,r.Top),false);
-                if (slot.X == r.Left && slot.Y == r.Top) continue;
-                SlideWidget(peer == calendar,slot,r,work);
-                QueueWeatherFit();
-                return;
-            }
-            if (settings.WeatherX != view.Left || settings.WeatherY != view.Top) SaveWeatherPosition();
+            if (view is not { IsVisible: true } || PositionLocked(view)) continue;
+            var handle = new WindowInteropHelper(view).Handle;
+            if (!GetWindowRect(handle, out var r) || !WorkArea(MonitorFromWindow(handle, 2), out var work)) continue;
+            var target = DesktopSlot(view, r, work, new Pixel(r.Left,r.Top), false);
+            if (target.X == r.Left && target.Y == r.Top) continue;
+            if (view is ClockWindow clock) clock.Motion.Slide(target,r,work);
+            else if (view is WeatherWindow forecast) forecast.Motion.Slide(target,r,work);
+            else SlideWidget(view == calendar,target,r,work);
+            QueueCardFit();
             return;
         }
-        var target = DesktopSlot(view,rect, work, new Pixel(rect.Left, rect.Top), false);
-        if (target.X != rect.Left || target.Y != rect.Top) view.Motion.Slide(target, rect, work);
-        else if (settings.WeatherX != view.Left || settings.WeatherY != view.Top) SaveWeatherPosition();
+        if (clockView != null && (settings.ClockX != clockView.Left || settings.ClockY != clockView.Top)) SaveClockPosition();
+        if (weatherView != null && (settings.WeatherX != weatherView.Left || settings.WeatherY != weatherView.Top)) SaveWeatherPosition();
     }
 
     // Search the grid and all adjacent edges together so a second neighbor cannot undo a snap.
     private Pixel DesktopSlot(Window moving, Bounds rect, Bounds work, Pixel requested, bool drop)
     {
-        if (weatherView == null) return requested;
+
         double scale = System.Windows.Media.VisualTreeHelper.GetDpi(moving).DpiScaleX;
         int gap = (int)Math.Round(12 * scale);
         var peers = new List<Bounds>();
-        foreach (Window? peer in new Window?[] { active && !hiding ? this : null, calendar, weatherView })
+        foreach (Window? peer in new Window?[] { active && !hiding ? this : null, calendar, weatherView, clockView })
             if (peer != moving && peer is { IsVisible: true } && GetWindowRect(new WindowInteropHelper(peer).Handle, out var r)
                 && r.Left < work.Right && r.Right > work.Left && r.Top < work.Bottom && r.Bottom > work.Top)
                 peers.Add(r);

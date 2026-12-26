@@ -14,13 +14,18 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        AttachEditor(this);
         SourceInitialized += (_, _) => MakePassive(new System.Windows.Interop.WindowInteropHelper(this).Handle);
+        cardFit.Tick += FitCards;
         Devices.Children.Add(laptop);
+        WidgetFeedback.Attach(this, Devices);
         ApplyAppearance();
         Loaded += StartMonitoring;
         Loaded += StartInteraction;
         Loaded += (_, _) => StartDesktop();
         Loaded += RestoreSettings;
+        alertTimer.Tick += (_,_) => CheckAlerts();
+        Loaded += (_,_) => Dispatcher.InvokeAsync(CheckAlerts);
 
         Panel.SizeChanged += (_, _) => UpdateGlass();
         Closing += (_, _) => { SavePlacement(); StopDesktop(); StopInteraction(); StopMonitoring(); frost.Dispose(); };
@@ -150,7 +155,6 @@ public partial class MainWindow : Window
     {
         if (closed || !IsVisible || WindowState != WindowState.Normal) return;
         FitWindow();
-        PositionPassControl();
         InvalidateMeasure();
         UpdateGlass();
 

@@ -1,0 +1,32 @@
+<UserControl x:Class="BatteryWidget.EditLayer"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    FontFamily="{DynamicResource WidgetText}" Focusable="False">
+    <UserControl.Resources>
+        <Style TargetType="Button">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Pill" Background="{TemplateBinding Background}" CornerRadius="13">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Pill" Property="Opacity" Value=".86"/></Trigger>
+                            <Trigger Property="IsPressed" Value="True"><Setter TargetName="Pill" Property="Opacity" Value=".7"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+    <Border Background="#160074FF" BorderBrush="#FF79BCFF" BorderThickness="2" CornerRadius="24">
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,9,0,0">
+            <Button x:Name="Remove" Content="−" FontSize="18" Background="#EE292B32" Width="26" Height="26"
+                    ToolTip="Sembunyikan widget" AutomationProperties.Name="Sembunyikan widget"/>
+            <Button x:Name="Done" Content="Selesai" FontSize="12" Background="#126BE3" Width="68" Height="26" Margin="5,0,0,0"/>
+        </StackPanel>
+    </Border>
+</UserControl>

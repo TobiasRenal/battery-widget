@@ -1,9 +1,10 @@
-param([ValidateRange(10,86400)][int]$Seconds = 120, [ValidateRange(0,1000)][int]$Cycles = 30)
+param([ValidateRange(10,86400)][int]$Seconds = 120, [ValidateRange(0,1000)][int]$Cycles = 30, [switch]$Regression)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $dir = Join-Path $root ("bin\Perf-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $dir | Out-Null
 Get-ChildItem -Path "$root\*" -File -Include *.cs,*.csproj,*.xaml,*.manifest,*.ico,*.png | Copy-Item -Destination $dir
+Copy-Item "$root\Fonts" -Destination $dir -Recurse
 function Update-ProbeSource($file, $pattern, $replacement) {
     $path = Join-Path $dir $file
     $source = [IO.File]::ReadAllText($path)
@@ -16,11 +17,17 @@ Update-ProbeSource App.xaml.cs 'MainWindow.Show\(\);' "MainWindow.Show(); ((Main
 Update-ProbeSource MainWindow.xaml.cs 'private void RefreshBattery\(\)\s*\{' 'private void RefreshBattery() { powerReads++;'
 Update-ProbeSource Monitoring.cs 'busy = true;' 'busy = true; scans++;'
 Copy-Item "$PSScriptRoot\Probe.cs.txt" "$dir\Probe.cs"
+if ($Regression) {
+    Update-ProbeSource ClockWindow.cs 'internal sealed class Clock' 'internal sealed partial class Clock'
+    Copy-Item "$PSScriptRoot\Regression.cs.txt" "$dir\Regression.cs"
+    Update-ProbeSource Probe.cs 'Sample\("idle"\);\s*for' 'await Regression(); Sample("idle"); for'
+    Update-ProbeSource AlertsWindow.xaml.cs 'SystemSounds\.Exclamation\.Play\(\);' 'System.Diagnostics.Debug.WriteLine("Test alert");'
+}
 & "$env:ProgramFiles\dotnet\dotnet.exe" build $dir -c Release -o "$dir\bin\Run" -p:NuGetAudit=false
 if ($LASTEXITCODE) { throw 'Probe build failed' }
 $log = "$dir\bin\Run\metrics.csv"
 Write-Output $log
-$process = Start-Process "$dir\bin\Run\BatteryWidget.exe" -PassThru
+$process = Start-Process "$dir\bin\Run\BatteryWidget.exe" -PassThru -WindowStyle Hidden
 if ($Seconds -ge 70 -and !$process.WaitForExit(65000)) {
     try {
         $memory = Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Filter "IDProcess = $($process.Id)"
@@ -33,6 +40,7 @@ if ($Seconds -ge 70 -and !$process.WaitForExit(65000)) {
 if (!$process.WaitForExit(1000 * ($Seconds + 5 * $Cycles + 90))) {
     throw "Probe timed out. Check $log and process $($process.Id)."
 }
+if ($Regression -and (Test-Path "$dir\bin\Run\checks.txt")) { Get-Content "$dir\bin\Run\checks.txt" }
 if ($process.ExitCode -or !(Test-Path $log)) { throw 'Probe failed or another probe is running' }
 if ((Get-Content $log -Tail 1) -notmatch '^done,') { throw 'Probe incomplete' }
 

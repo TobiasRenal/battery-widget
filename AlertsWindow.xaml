@@ -1,0 +1,41 @@
+<Window x:Class="BatteryWidget.AlertsWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="Alarm dan timer" Width="406" SizeToContent="Height" WindowStartupLocation="CenterScreen"
+ ResizeMode="NoResize" FontFamily="{DynamicResource WidgetText}" FontSize="14">
+ <StackPanel>
+    <Border x:Name="Banner" Background="#204299FF" CornerRadius="10" Padding="12" Visibility="Collapsed" Margin="0,0,0,16">
+        <DockPanel>
+            <Button DockPanel.Dock="Right" Content="Matikan" Click="Silence"/>
+            <TextBlock x:Name="Notice" VerticalAlignment="Center" FontWeight="SemiBold"/>
+        </DockPanel>
+    </Border>
+    <TextBlock Text="Alarm sekali bunyi" FontWeight="SemiBold" FontSize="16"/>
+    <TextBlock x:Name="AlarmStatus" Margin="0,4,0,9" Foreground="{DynamicResource Muted}"/>
+    <DockPanel>
+        <Button x:Name="CancelAlarm" DockPanel.Dock="Right" Margin="8,0,0,0" Content="Batalkan" Click="ClearAlarm"/>
+        <Button DockPanel.Dock="Right" Margin="8,0,0,0" Style="{DynamicResource Primary}" Content="Atur" Click="SetAlarm"/>
+        <Border Style="{DynamicResource Field}">
+            <TextBox x:Name="TimeInput" FontSize="18" MaxLength="8" AutomationProperties.Name="Jam alarm"/>
+        </Border>
+    </DockPanel>
+    <TextBlock x:Name="TimeHelp" FontSize="12" Foreground="{DynamicResource Muted}" Margin="0,6,0,18" Text="Waktu Windows · HH:mm (24 jam)"/>
+    <Border Height="1" Background="{DynamicResource Line}"/>
+    <DockPanel Margin="0,16,0,8">
+        <TextBlock Text="Timer" FontWeight="SemiBold" VerticalAlignment="Center" FontSize="16"/>
+        <TextBlock x:Name="Remaining" HorizontalAlignment="Right" Typography.NumeralAlignment="Tabular"
+                   FontSize="23" FontWeight="SemiBold" Foreground="{DynamicResource Blue}"/>
+    </DockPanel>
+    <DockPanel>
+        <Button x:Name="Clear" DockPanel.Dock="Right" Margin="8,0,0,0" Content="Reset" Click="ResetTimer"/>
+        <Button x:Name="Run" DockPanel.Dock="Right" Margin="8,0,0,0" Style="{DynamicResource Primary}" Click="ToggleTimer"/>
+        <Border Style="{DynamicResource Field}">
+            <TextBox x:Name="DurationInput" FontSize="18" MaxLength="8" Text="00:05:00" AutomationProperties.Name="Jam menit detik"/>
+        </Border>
+    </DockPanel>
+    <TextBlock FontSize="12" Foreground="{DynamicResource Muted}" Text="Jam, menit, detik" Margin="0,6,0,0"/>
+    <TextBlock x:Name="Error" Foreground="{DynamicResource Warning}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+    <TextBlock FontSize="12" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,6,0,0"
+               Text="Biarkan Glance berjalan. Alarm dan timer tidak membangunkan PC yang sedang tidur."/>
+ </StackPanel>
+</Window>

@@ -9,7 +9,7 @@ namespace BatteryWidget;
 
 public partial class CalendarWindow
 {
-    internal MainWindow.CalendarMotion Motion { get; }
+    internal MainWindow.WidgetMotion Motion { get; }
     private bool menuActive;
 
     private static readonly DependencyProperty FadeProperty = DependencyProperty.Register(
@@ -17,11 +17,12 @@ public partial class CalendarWindow
         {
             var view = (CalendarWindow)d;
             view.Surface.Opacity = (double)e.NewValue;
-            view.glass.SetOpacity((double)e.NewValue);
+            view.UpdateBlurOpacity();
         }));
 
     private void InitHover()
     {
+        WidgetFeedback.Attach(this, Surface.Child);
         Surface.Opacity = 0;
         Loaded += (_, _) => Highlight(340);
         MouseEnter += (_, _) => Highlight();
@@ -50,11 +51,11 @@ public partial class CalendarWindow
 public partial class MainWindow
 {
     // Keep the native coordinates and work-area rules shared with the battery widget.
-    internal sealed class CalendarMotion
+    internal sealed partial class WidgetMotion
     {
         private readonly MainWindow host;
         private readonly Window view;
-        private bool WeatherCard => view is WeatherWindow;
+        private bool Standalone => view is not CalendarWindow;
         internal bool Busy => dragging || slide.Running;
         private readonly WidgetSlide slide;
         private IntPtr handle;
@@ -65,18 +66,20 @@ public partial class MainWindow
         internal bool Bottom { get; private set; }
         private double Scale => VisualTreeHelper.GetDpi(view).DpiScaleX;
 
-        internal CalendarMotion(MainWindow host, Window view)
+        internal WidgetMotion(MainWindow host, Window view)
         {
             this.host = host;
             this.view = view;
+            if (Standalone) AddResizeGrip();
             slide = new WidgetSlide(Place, () =>
             {
                 if (view is CalendarWindow calendar) host.SaveCalendarPosition(calendar);
+                else if (view is ClockWindow) host.SaveClockPosition();
                 else host.SaveWeatherPosition();
-                host.QueueWeatherFit();
+                host.QueueCardFit();
             });
-            Right = !WeatherCard && host.settings.CalendarRight;
-            Bottom = !WeatherCard && host.settings.CalendarBottom;
+            Right = !Standalone && host.settings.CalendarRight;
+            Bottom = !Standalone && host.settings.CalendarBottom;
             view.SourceInitialized += (_, _) => handle = new WindowInteropHelper(view).Handle;
             view.PreviewMouseLeftButtonDown += Begin;
             view.MouseMove += Move;
@@ -87,7 +90,9 @@ public partial class MainWindow
 
         private void Begin(object sender, MouseButtonEventArgs e)
         {
-            if ((WeatherCard ? host.settings.WeatherLocked : host.settings.CalendarLocked) || handle == IntPtr.Zero) return;
+            if (handle == IntPtr.Zero) return;
+            if (Standalone && BeginCardResize(e)) return;
+            if (!host.editing && host.PositionLocked(view)) return;
             for (var part = e.OriginalSource as Visual; part != null; part = VisualTreeHelper.GetParent(part) as Visual)
                 if (part is ButtonBase or ScrollBar or Thumb) return;
             if (!GetCursorPos(out start) || !GetWindowRect(handle, out var rect)) return;
@@ -96,7 +101,7 @@ public partial class MainWindow
             gripY = (start.Y - rect.Top) / Scale;
             movedDuringDrag = false;
             dragging = view.CaptureMouse();
-            if (dragging && !WeatherCard) host.BeginSeparation(true);
+            if (dragging && !Standalone) host.BeginSeparation(true);
             e.Handled = dragging;
         }
 
@@ -106,11 +111,17 @@ public partial class MainWindow
             if (e.LeftButton != MouseButtonState.Pressed) { Finish(); return; }
             if (!GetCursorPos(out var cursor) || !WorkArea(MonitorFromPoint(cursor, 2), out var work)
                 || !GetWindowRect(handle, out var rect)) return;
+            if (sizing)
+            {
+                ResizeCard(cursor);
+                return;
+            }
             var point = DragPosition(cursor, work, rect,
                 cursor.X - (int)Math.Round(gripX * Scale), cursor.Y - (int)Math.Round(gripY * Scale));
             if (point.X == rect.Left && point.Y == rect.Top) return;
             movedDuringDrag = true;
             Place(point);
+            host.ShowDropPreview(view);
         }
 
         private void End(object sender, MouseButtonEventArgs e)
@@ -121,10 +132,18 @@ public partial class MainWindow
         private void Finish()
         {
             dragging = false;
+            host.EndPreview(view);
             if (view.IsMouseCaptured) view.ReleaseMouseCapture();
+            if (sizing)
+            {
+                sizing = false;
+                view.Cursor = null;
+                Fit();
+                return;
+            }
             if (view is CalendarWindow calendar) calendar.Highlight();
             if (movedDuringDrag) Settle(true);
-            else if (!WeatherCard) host.CancelSeparation();
+            else if (!Standalone) host.CancelSeparation();
         }
 
         internal void Fit()
@@ -132,7 +151,7 @@ public partial class MainWindow
             if (!dragging && !slide.Running)
             {
                 Settle(false);
-                if (WeatherCard) host.QueueWeatherFit();
+                if (Standalone) host.QueueCardFit();
                 else host.QueueSeparation(true);
             }
         }
@@ -144,7 +163,9 @@ public partial class MainWindow
             int maxX = work.Right - rect.Width, maxY = work.Bottom - rect.Height;
             var to = new Pixel(SnapAxis(!drop && Right ? maxX : rect.Left, work.Left, maxX, Scale, drop),
                            SnapAxis(!drop && Bottom ? maxY : rect.Top, work.Top, maxY, Scale, drop));
-            if (drop) to = WeatherCard ? host.DesktopSlot(view, rect, work, to, true) : host.ResolveDrop(true, to);
+            if (drop) to = Standalone ? host.DesktopSlot(view, rect, work, to, true) : host.ResolveDrop(true, to);
+            else if (view is ClockWindow && !host.PositionLocked(view))
+                to = host.DesktopSlot(view, rect, work, to, false);
             Slide(to, rect, work, drop, gridDrop: drop);
         }
 

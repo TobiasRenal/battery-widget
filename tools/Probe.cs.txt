@@ -19,7 +19,14 @@ public partial class MainWindow
         }
         try
         {
+            await Task.Delay(700);
+            SetBattery(true);
+            SetCalendar(true);
+            SetWeather(true);
+            SetClock(true);
             await Task.Delay(6000);
+            if (clockView == null || calendar == null || weatherView == null || !IsVisible)
+                throw new Exception("Missing widget");
             Sample("idle");
             for(int left=seconds;left>0;left-=10)
             {

@@ -10,7 +10,7 @@ using System.Windows.Threading;
 
 namespace BatteryWidget;
 
-internal sealed record WeatherCity(string Name, double Latitude, double Longitude, string? Admin1, string? Country, string? Admin2 = null)
+internal sealed record WeatherCity(string Name, double Latitude, double Longitude, string? Admin1, string? Country, string? Admin2 = null, string? Timezone = null)
 {
     [System.Text.Json.Serialization.JsonIgnore]
     public string Region => string.Join(", ", Array.FindAll(new[] { Admin2 == Name ? null : Admin2, Admin1, Country },
@@ -23,8 +23,6 @@ internal static class Weather
 {
     private static readonly HttpClient Client = new() { Timeout = TimeSpan.FromSeconds(12) };
     private record Places(WeatherCity[]? Results);
-    private record Forecast(Daily? Daily);
-    private record Daily(int?[] Weather_code, double?[] Temperature_2m_max, double?[] Temperature_2m_min);
 
     internal static async Task<WeatherCity[]> Search(string query, CancellationToken token)
     {
@@ -32,13 +30,13 @@ internal static class Weather
         return (await Client.GetFromJsonAsync<Places>(url, token))?.Results ?? [];
     }
 
-    internal static async Task<(int Code, string Range)> Read(WeatherCity city, CancellationToken token)
+    internal static async Task<(int Code, string Range, Snapshot Data)> Read(WeatherCity city, CancellationToken token)
     {
-        var url = FormattableString.Invariant($"https://api.open-meteo.com/v1/forecast?latitude={city.Latitude}&longitude={city.Longitude}&daily=weather_code,temperature_2m_max,temperature_2m_min&forecast_days=1&timezone=auto");
-        var data = (await Client.GetFromJsonAsync<Forecast>(url, token))?.Daily;
+        var snapshot = await Outlook(city,token);
+        var data = snapshot.Daily;
         if (data?.Weather_code is not [int code, ..] || data.Temperature_2m_max is not [double high, ..]
             || data.Temperature_2m_min is not [double low, ..]) throw new InvalidDataException();
-        return (code, $"{high:0}°/{low:0}°");
+        return (code, $"{high:0}°/{low:0}°", snapshot);
     }
 
     internal record Snapshot(Current Current, Hours Hourly, Days Daily, int Utc_offset_seconds);
@@ -51,6 +49,11 @@ internal static class Weather
     {
         var url = FormattableString.Invariant($"https://api.open-meteo.com/v1/forecast?latitude={city.Latitude}&longitude={city.Longitude}&timezone=auto&forecast_days=6&current=temperature_2m,weather_code,wind_speed_10m,is_day&hourly=temperature_2m,weather_code,is_day,precipitation_probability&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset");
         var result = await Client.GetFromJsonAsync<Snapshot>(url, token);
+        return Validate(result);
+    }
+
+    internal static Snapshot Validate(Snapshot? result)
+    {
         if (result is not { Current.Temperature_2m: not null, Daily: { } days, Hourly: { } hours }
             || days.Time is not { Length: >= 6 } || days.Sunrise is not { Length: >= 6 } || days.Sunset is not { Length: >= 6 }
             || days.Temperature_2m_max is not { Length: >= 6 } || days.Temperature_2m_min is not { Length: >= 6 }
@@ -124,6 +127,7 @@ public partial class CalendarWindow
         {
             var result = await Weather.Read(city, request.Token);
             if (request.IsCancellationRequested) return;
+            WeatherCache.Save(city,result.Data);
             DrawWeather(result.Code);
             SummaryText.Text = result.Range;
             expires = DateTime.Now.AddHours(1);
@@ -133,6 +137,13 @@ public partial class CalendarWindow
             if (request.IsCancellationRequested) return;
             SummaryText.Text = "Cuaca —";
             Summary.ToolTip = $"{city} · Cuaca belum tersedia. Dicoba lagi dalam 15 menit.";
+            if (WeatherCache.Read(city) is { } cache &&
+                cache.Daily.Time[0].Date == DateTime.UtcNow.AddSeconds(cache.Utc_offset_seconds).Date)
+            {
+                DrawWeather(cache.Daily.Weather_code[0] ?? 3);
+                SummaryText.Text = $"{cache.Daily.Temperature_2m_max[0]:0}°/{cache.Daily.Temperature_2m_min[0]:0}°*";
+                Summary.ToolTip = $"{city} · Offline · {cache.Current.Time:dd/MM HH:mm}";
+            }
             expires = DateTime.Now.AddMinutes(15);
         }
         finally { if (pendingWeather == request) pendingWeather = null; }

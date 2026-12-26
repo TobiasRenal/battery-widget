@@ -10,12 +10,11 @@ namespace BatteryWidget;
 
 public partial class MainWindow
 {
-    private const int ShowKey = 0x3B01, PassKey = 0x3B02;
-    private const int ExtendedStyle = -20, TransparentStyle = 0x20;
-    private bool passThrough, hiding, dragging, bottomAligned, moving;
+    private const int ShowKey = 0x3B01;
+    private const int ExtendedStyle = -20;
+    private bool hiding, dragging, bottomAligned, moving;
 
-    private PassControl? passControl;
-    private bool passShortcut, showShortcut;
+    private bool showShortcut;
     private Pixel cursorStart;
     private bool movedDuringDrag;
     private double gripX, gripY;
@@ -58,9 +57,6 @@ public partial class MainWindow
         const uint modifiers = 0x4007; // Ctrl, Alt, Shift, no key repeat
         showShortcut = RegisterHotKey(source.Handle, ShowKey, modifiers, 'B');
         if (!showShortcut) HideItem.InputGestureText = string.Empty;
-        passShortcut = RegisterHotKey(source.Handle, PassKey, modifiers, 'P');
-        if (!passShortcut) PassItem.InputGestureText = string.Empty;
-        LocationChanged += (_, _) => PositionPassControl();
         InitBatteryResize();
         PreviewMouseLeftButtonDown += BeginDrag;
         PreviewMouseLeftButtonUp += EndDrag;
@@ -87,8 +83,6 @@ public partial class MainWindow
         StopSnap();
         if (source == null) return;
         if (showShortcut) UnregisterHotKey(source.Handle, ShowKey);
-        if (passShortcut) UnregisterHotKey(source.Handle, PassKey);
-        ClosePassControl();
     }
 
     private double Scale => VisualTreeHelper.GetDpi(this).DpiScaleX;
@@ -104,7 +98,7 @@ public partial class MainWindow
     // Use physical coordinates throughout; the cursor may cross a DPI boundary.
     private void BeginDrag(object sender, MouseButtonEventArgs e)
     {
-        if (resizing || source == null || LockItem.IsChecked || passThrough || hiding || !active) return;
+        if (resizing || source == null || (LockItem.IsChecked && !editing) || hiding || !active) return;
         for (var item = e.OriginalSource as Visual; item != null; item = VisualTreeHelper.GetParent(item) as Visual)
             if (item is ScrollBar or Thumb or ButtonBase) return;
         if (!GetCursorPos(out cursorStart) || !GetWindowRect(source.Handle, out var r)) return;
@@ -135,6 +129,7 @@ public partial class MainWindow
         movedDuringDrag = true;
         rightAligned = bottomAligned = false;
         MoveTo(next.X, next.Y);
+        ShowDropPreview(this);
     }
 
     private static Pixel DragPosition(Pixel cursor, Bounds work, Bounds r, int x, int y)
@@ -194,6 +189,7 @@ public partial class MainWindow
     private void FinishBatteryDrag()
     {
         dragging = false;
+        EndPreview(this);
         if (IsMouseCaptured) ReleaseMouseCapture();
         if (movedDuringDrag) SnapToWorkArea();
         else CancelSeparation();
@@ -248,76 +244,17 @@ public partial class MainWindow
         UpdateResizeGrip();
         SavePreferences();
     }
-    private void TogglePass(object sender, RoutedEventArgs e) => SetPassThrough(PassItem.IsChecked);
     private void ToggleVisibility(object sender, RoutedEventArgs e) => ToggleWidget();
-
-    // The transparent HWND cannot receive even a right click. Keep the escape
-    // button on a separate owned window, above this widget only.
-    private void PositionPassControl()
-    {
-        if (passControl == null || source == null || WindowState != WindowState.Normal) return;
-        if (!GetWindowRect(source.Handle, out var r)) return;
-        var handle = new System.Windows.Interop.WindowInteropHelper(passControl).EnsureHandle();
-        int width = (int)Math.Round(passControl.Width * Scale);
-        SetWindowPos(handle, IntPtr.Zero, r.Left + (r.Width - width) / 2,
-            r.Top + (int)Math.Round(4 * Scale), 0, 0, 0x15);
-    }
-
-    private void SyncPassControl()
-    {
-        if (passControl == null) return;
-        if (!active || hiding) { passControl.Hide(); return; }
-        PositionPassControl();
-        if (!passControl.IsVisible) passControl.Show();
-        QueuePlacement();
-    }
-
-    private void ClosePassControl()
-    {
-        var control = passControl;
-        passControl = null;
-        control?.Close();
-    }
-
-    private void SetPassThrough(bool enable)
-    {
-        if (source == null || !PassItem.IsEnabled || closed) return;
-        if (IsMouseCaptured) ReleaseMouseCapture();
-        StopSnap();
-        if (enable && passControl == null)
-        {
-            var control = new PassControl { Owner = this };
-            control.SourceInitialized += (_, _) => MakePassive(new System.Windows.Interop.WindowInteropHelper(control).Handle);
-            passControl = control;
-            control.Closed += (_, _) =>
-            {
-                if (passControl != control) return;
-                passControl = null;
-                if (!closed) SetPassThrough(false);
-            };
-            SyncPassControl();
-        }
-        int style = GetWindowLongW(source.Handle, ExtendedStyle);
-        SetWindowLongW(source.Handle, ExtendedStyle, enable ? style | TransparentStyle : style & ~TransparentStyle);
-        passThrough = (GetWindowLongW(source.Handle, ExtendedStyle) & TransparentStyle) != 0;
-        PassItem.IsChecked = passThrough;
-        // Keep the separate blur surface from intercepting input to other apps.
-        if (!passThrough) ClosePassControl();
-        ApplyTint();
-        SavePreferences();
-        frost.Position(active && !passThrough);
-        Highlight();
-    }
 
     private static readonly DependencyProperty FadeProperty = DependencyProperty.Register(
         "Fade", typeof(double), typeof(MainWindow), new PropertyMetadata(0d, (d, e) =>
         {
             var window = (MainWindow)d;
             window.Panel.Opacity = (double)e.NewValue;
-            window.frost.SetOpacity((double)e.NewValue);
+            window.UpdateBlurOpacity();
         }));
 
-    private double IdleOpacity() => !passThrough && (IsMouseOver || ContextMenu.IsOpen) ? 1 : .86;
+    private double IdleOpacity() => IsMouseOver || ContextMenu.IsOpen ? 1 : .86;
 
     private void Highlight()
     {
@@ -349,7 +286,6 @@ public partial class MainWindow
             WindowState = WindowState.Normal;
             FitWindow();
             QueueSeparation(false);
-            SyncPassControl();
             PlaceOnDesktop();
             FadeTo(IdleOpacity(), 260);
         }
@@ -359,7 +295,6 @@ public partial class MainWindow
             if (IsMouseCaptured) ReleaseMouseCapture();
             ContextMenu.IsOpen = false;
             hiding = true;
-            SyncPassControl();
             FadeTo(0, 230);
         }
         settings = settings with { BatteryVisible = !hiding };

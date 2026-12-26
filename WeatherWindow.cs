@@ -14,7 +14,7 @@ namespace BatteryWidget;
 internal sealed partial class WeatherWindow : Window
 {
     private readonly MainWindow host;
-    internal MainWindow.CalendarMotion Motion { get; }
+    internal MainWindow.WidgetMotion Motion { get; }
     private readonly Canvas face = new();
     private readonly Border card = new()
     {
@@ -41,8 +41,12 @@ internal sealed partial class WeatherWindow : Window
         FontFamily = (FontFamily)FindResource("WidgetText");
         Foreground = Brushes.White;
         Content = card;
-        card.Child = face;
-        Motion = new MainWindow.CalendarMotion(host, this);
+        var layers = new Grid();
+        layers.Children.Add(atmosphere);
+        layers.Children.Add(face);
+        card.Child = layers;
+        WidgetFeedback.Attach(this, face);
+        Motion = new MainWindow.WidgetMotion(host, this);
         SourceInitialized += (_, _) =>
         {
             var hwnd = new WindowInteropHelper(this).Handle;
@@ -52,10 +56,10 @@ internal sealed partial class WeatherWindow : Window
         Loaded += (_, _) => { Motion.Fit(); Refresh(); };
         DpiChanged += (_, _) => Dispatcher.InvokeAsync(Motion.Fit);
         MouseRightButtonUp += (_, _) => host.WidgetMenu(this);
-        MouseEnter += (_, _) => Fade(1);
-        MouseLeave += (_, _) => Fade(.94);
+        MouseEnter += (_, _) => WidgetFeedback.Fade(card,1,140);
+        MouseLeave += (_, _) => WidgetFeedback.Fade(card,.94,190);
         timer.Tick += (_, _) => Refresh();
-        Closed += (_, _) => { timer.Stop(); pending?.Cancel(); };
+        Closed += (_, _) => { timer.Stop(); pending?.Cancel(); StopSky(); };
     }
 
     private IntPtr Messages(IntPtr hwnd, int msg, IntPtr w, IntPtr l, ref bool handled)
@@ -66,16 +70,10 @@ internal sealed partial class WeatherWindow : Window
         return IntPtr.Zero;
     }
 
-    private void Fade(double opacity)
-    {
-        double from = card.Opacity;
-        card.Opacity = opacity;
-        card.BeginAnimation(OpacityProperty, SystemParameters.ClientAreaAnimation ? DeviceTile.Ease(from,opacity,180) : null);
-    }
-
     internal void SetLayout(WeatherLayout value)
     {
         Motion.Stop();
+        bool changed = layout != value;
         layout = value;
         Width = value is WeatherLayout.Summary or WeatherLayout.Sun ? WidgetSettings.RowHeight : WidgetSettings.DoubleWidth;
         Height = value == WeatherLayout.Daily ? WidgetSettings.DoubleWidth : WidgetSettings.RowHeight;
@@ -83,6 +81,7 @@ internal sealed partial class WeatherWindow : Window
         UpdateLayout();
         Motion.Fit();
         Draw();
+        if (changed) WidgetFeedback.Reveal(face);
     }
 
     internal async void Refresh()
@@ -90,7 +89,12 @@ internal sealed partial class WeatherWindow : Window
         timer.Stop();
         pending?.Cancel();
         if (!IsVisible) return;
-        if (host.City != city) { city = host.City; data = null; stale = false; }
+        if (host.City != city)
+        {
+            city = host.City;
+            data = city == null ? null : WeatherCache.Read(city);
+            stale = data != null;
+        }
         message = city == null ? "Pilih kota" : "Memuat cuaca…";
         Draw();
         if (city == null) return;
@@ -101,11 +105,13 @@ internal sealed partial class WeatherWindow : Window
             var result = await Weather.Outlook(city, request.Token);
             if (request.IsCancellationRequested) return;
             data = result;
+            WeatherCache.Save(city,result);
             stale = false;
         }
         catch (Exception e) when (Weather.IsUnavailable(e))
         {
             if (request.IsCancellationRequested) return;
+            data = WeatherCache.Read(city);
             stale = true;
             message = "Coba lagi";
         }
@@ -119,6 +125,7 @@ internal sealed partial class WeatherWindow : Window
     {
         face.Children.Clear();
         ApplySky();
+        AnimateSky();
         card.ToolTip = $"{city} · Open-Meteo · °C" + (data == null ? "" : $" · {data.Current.Time:dd/MM HH:mm}");
         if (data == null)
         {
@@ -136,7 +143,7 @@ internal sealed partial class WeatherWindow : Window
         }
         if (layout == WeatherLayout.Sun) SunCard(data);
         else Forecast(data);
-        if (stale) Label($"Offline · {data.Current.Time:dd/MM HH:mm}",8,Height-20,11,Width-18,TextAlignment.Center);
+        if (stale) Label($"Cache · {data.Current.Time:dd/MM HH:mm}",8,Height-20,11,Width-18,TextAlignment.Center);
     }
 
     private void Put(UIElement element, double x, double y)

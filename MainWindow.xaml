@@ -34,6 +34,17 @@
                 <MenuItem Header="Kecil · Agenda" Tag="2" Click="ChooseLayout"/>
                 <MenuItem Header="Lebar · Kalender dan agenda" Tag="3" Click="ChooseLayout"/>
             </MenuItem>
+            <MenuItem x:Name="ClockMenu" Icon="&#xE917;" Header="Tampilan jam">
+                <MenuItem Header="Kecil · Analog angka" Tag="0" Click="ChooseClock"/>
+                <MenuItem Header="Kecil · Analog garis" Tag="1" Click="ChooseClock"/>
+                <MenuItem Header="Kecil · Digital" Tag="2" Click="ChooseClock"/>
+                <MenuItem Header="Kecil · Jam dunia 2 × 2" Tag="3" Click="ChooseClock"/>
+                <MenuItem Header="Sedang · Jam dunia mendatar" Tag="4" Click="ChooseClock"/>
+            </MenuItem>
+            <MenuItem x:Name="AlertsItem" Icon="&#xE7ED;" Header="Alarm dan timer…" Click="OpenAlerts"/>
+            <MenuItem x:Name="ClockCities" Icon="&#xE707;" Header="Kota jam"/>
+            <MenuItem x:Name="ClockLock" Icon="&#xE72E;" Header="Kunci posisi" IsCheckable="True" Click="ToggleClockLock"/>
+            <MenuItem x:Name="HideClock" Icon="&#xE890;" Header="Sembunyikan jam" Click="HideClockClick"/>
             <MenuItem x:Name="WeatherMenu" Icon="&#xE753;" Header="Tampilan cuaca">
                 <MenuItem Header="Kecil · Ringkasan" Tag="1" Click="ChooseWeather"/>
                 <MenuItem Header="Kecil · Matahari" Tag="2" Click="ChooseWeather"/>
@@ -47,13 +58,13 @@
             <MenuItem x:Name="HideCalendar" Icon="&#xE890;" Header="Sembunyikan kalender" Click="HideCalendarClick"/>
             <MenuItem x:Name="HideWeather" Icon="&#xE890;" Header="Sembunyikan cuaca" Click="HideWeatherClick"/>
             <Separator x:Name="WidgetDivider"/>
+            <MenuItem x:Name="EditItem" Header="Atur widget" Icon="&#xE70F;" Click="ToggleEditing"/>
             <MenuItem Header="Pilih widget" Icon="&#xECA5;">
                 <MenuItem x:Name="BatteryChoice" Header="Baterai" IsCheckable="True" Click="ChooseWidget" StaysOpenOnClick="True"/>
                 <MenuItem x:Name="CalendarChoice" Header="Kalender dan tugas" IsCheckable="True" Click="ChooseWidget" StaysOpenOnClick="True"/>
+                <MenuItem x:Name="ClockChoice" Header="Jam" IsCheckable="True" Click="ChooseWidget" StaysOpenOnClick="True"/>
                 <MenuItem x:Name="WeatherChoice" Header="Cuaca" IsCheckable="True" Click="ChooseWidget" StaysOpenOnClick="True"/>
             </MenuItem>
-            <MenuItem x:Name="PassItem" Icon="&#xE962;" Header="Klik tembus baterai" IsCheckable="True"
-                      InputGestureText="Ctrl+Alt+Shift+P" Click="TogglePass"/>
             <MenuItem Icon="&#xE713;" Header="Pengaturan…" Click="OpenSettings"/>
             <Separator x:Name="TrayDivider"/>
             <MenuItem x:Name="ExitItem" Icon="&#xE7E8;" Header="Keluar dari Glance" Click="ExitWidget"/>
@@ -83,18 +94,7 @@
             </Border>
             <Path x:Name="ResizeGrip" RenderTransformOrigin=".5,.5" Data="M0,9 L9,0 M5,9 L9,5" Stroke="{DynamicResource Muted}" StrokeThickness="1.4"
                   StrokeStartLineCap="Round" StrokeEndLineCap="Round" IsHitTestVisible="False"
-                  VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="11">
-                <Path.Style>
-                    <Style TargetType="Path">
-                        <Setter Property="Opacity" Value="0"/>
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding IsMouseOver, ElementName=Panel}" Value="True">
-                                <Setter Property="Opacity" Value=".55"/>
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </Path.Style>
-            </Path>
+                  VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="11" Opacity="0"/>
         </Grid>
     </Border>
 </Window>

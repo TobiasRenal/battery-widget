@@ -15,13 +15,61 @@ public partial class SettingsWindow : Window
         this.widget = widget;
         InitializeComponent();
         MaxHeight = SystemParameters.WorkArea.Height;
+        AddTransparency("Battery","Baterai");
+        AddTransparency("Calendar","Kalender");
+        AddTransparency("Weather","Cuaca");
+        AddTransparency("Clock","Jam");
     }
 
-    internal void SetWidgets(bool battery, bool calendar, bool canHide, CalendarLayout layout, bool weather, WeatherLayout forecast)
+    private bool syncingTransparency;
+
+    private void AddTransparency(string key,string title)
+    {
+        var row = new DockPanel { Margin = new Thickness(0,6,0,6) };
+        var label = new TextBlock { Text = title, Width = 102, VerticalAlignment = VerticalAlignment.Center };
+        var percent = new TextBlock { Width = 50, TextAlignment = TextAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center, Text = "0%" };
+        DockPanel.SetDock(percent,Dock.Right);
+        var slider = new Slider { Minimum = 0, Maximum = 70, TickFrequency = 5, IsSnapToTickEnabled = true,
+            SmallChange = 5, LargeChange = 10, VerticalAlignment = VerticalAlignment.Center };
+        System.Windows.Automation.AutomationProperties.SetName(slider,"Transparansi " + title);
+        slider.ValueChanged += (_,_) =>
+        {
+            percent.Text = $"{slider.Value:0}%";
+            if (!syncingTransparency) widget.SetTransparency(key,(int)slider.Value,!slider.IsMouseCaptureWithin);
+        };
+        slider.LostMouseCapture += (_,_) =>
+        {
+            if (!syncingTransparency) widget.SetTransparency(key,(int)slider.Value,true);
+        };
+        row.Children.Add(label);
+        row.Children.Add(percent);
+        row.Children.Add(slider);
+        TransparencyRows.Children.Add(row);
+    }
+
+    internal void SyncTransparency(WidgetSettings settings)
+    {
+        Twelve.IsChecked = settings.Use12Hour;
+        Seconds.IsChecked = settings.ShowSecondsHand;
+        syncingTransparency = true;
+        int[] values = [settings.BatteryTransparency,settings.CalendarTransparency,
+            settings.WeatherTransparency,settings.ClockTransparency];
+        for (int i=0;i<values.Length;i++)
+        {
+            var row = (DockPanel)TransparencyRows.Children[i];
+            ((Slider)row.Children[2]).Value = values[i];
+        }
+        syncingTransparency = false;
+    }
+
+    internal void SetWidgets(bool battery, bool calendar, bool canHide, CalendarLayout layout, bool weather, WeatherLayout forecast, bool clock, ClockLayout clockLayout)
     {
         CityButton.Content = widget.City?.Name ?? "Pilih kota…";
         ShowBattery.IsEnabled = canHide;
         ShowBattery.IsChecked = battery;
+        ShowClock.IsChecked = clock;
+        ((RadioButton)ClockStyles.Children[(int)clockLayout]).IsChecked = true;
         ShowWeather.IsChecked = weather;
         (forecast switch
         {
@@ -41,6 +89,8 @@ public partial class SettingsWindow : Window
         selected.IsChecked = true;
     }
 
+    private void OpenAlerts(object sender,RoutedEventArgs e) => widget.OpenAlerts(sender,e);
+
     private void CityClick(object sender, RoutedEventArgs e) => widget.ChooseCity(sender, e);
 
     internal void Sync() => widget.SyncSettings(this);
@@ -48,7 +98,7 @@ public partial class SettingsWindow : Window
     private Peripheral[] devices = [];
     private bool charging;
 
-    internal void SetValues(int size, bool light, bool followWindows, bool locked, bool pass, bool login, bool loginEnabled,
+    internal void SetValues(int size, bool light, bool followWindows, bool locked, bool login, bool loginEnabled,
         Peripheral[] readings, string detail, bool isCharging)
     {
         if (lightTheme != light)
@@ -67,7 +117,6 @@ public partial class SettingsWindow : Window
         Dark.IsEnabled = Light.IsEnabled = !followWindows;
         Dark.Opacity = Light.Opacity = followWindows ? .6 : 1;
         Lock.IsChecked = locked;
-        Pass.IsChecked = pass;
         Login.IsEnabled = loginEnabled;
         Login.IsChecked = login;
         LaptopDetail.Text = string.IsNullOrEmpty(detail) ? "" : $"Laptop · {detail}";

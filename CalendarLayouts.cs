@@ -52,8 +52,7 @@ public partial class CalendarWindow
             UpdateLayout();
             Motion.Fit();
             PositionGlass();
-            if (SystemParameters.ClientAreaAnimation)
-                Surface.Child.BeginAnimation(OpacityProperty, DeviceTile.Ease(.65,1,180));
+            WidgetFeedback.Reveal(Surface.Child);
             RefreshWeather();
         }
     }

@@ -2,6 +2,7 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 
 namespace BatteryWidget;
 
@@ -24,12 +25,14 @@ public partial class App : Application
             return;
         }
 
-        // The widget is small. Avoid a second GPU rendering context alongside the
-        // Windows compositor, which still renders the rounded backdrop blur.
+        // Share a 60 Hz cadence across the clock, weather and UI transitions.
         RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
+        Timeline.DesiredFrameRateProperty.OverrideMetadata(typeof(Timeline), new PropertyMetadata(60));
         base.OnStartup(e);
         MainWindow = new MainWindow();
         MainWindow.Show();
+        if (System.Array.IndexOf(e.Args, "--add-clock") >= 0)
+            Dispatcher.InvokeAsync(() => ((MainWindow)MainWindow).SetClock(true));
         if (System.Array.IndexOf(e.Args, "--add-calendar") >= 0)
             Dispatcher.InvokeAsync(() => ((MainWindow)MainWindow).SetCalendar(true));
     }
